@@ -2,7 +2,7 @@
 // a floating chat window it opens into. The chat is a read-only Claude session per project
 // (server/companion.ts); each message carries the terminal in view. No voice and no alerts here.
 import { MessageCircleQuestion, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { COMPANION_STATUS_ASK, type CompanionNotice, type CompanionView } from "../../shared/companion.ts";
 import { paneStorageId } from "../../shared/machines.ts";
@@ -19,6 +19,9 @@ import { CompanionVoice } from "./CompanionVoice.tsx";
 import "./Companion.css";
 
 const POSITION_KEY = "termweave:companion-position";
+const SIZE_KEY = "termweave:companion-size";
+const SIZE_MIN = 320;
+const SIZE_STEP = 24;
 const DRAG_THRESHOLD = 4;
 const NOTICES_KEY = "termweave:companion-notices";
 const NOTICE_POLL_MS = 10_000;
@@ -66,11 +69,28 @@ export function clampPosition(position: Position, width: number, height: number,
   return { right: within(position.right, width), bottom: within(position.bottom, height) };
 }
 
-/** The window sits over the orb. On a short screen it gets shorter, then moves down, so its top stays on screen. */
-export function windowPlace(position: Position, viewHeight = window.innerHeight): { right: number; bottom: number; height: number } {
+export interface WindowSize { width: number; height: number }
+
+/**
+ * The window sits over the orb. On a short screen it gets shorter, then moves down, so its top stays on screen.
+ * With a size the owner dragged, that size holds as far as the screen allows, and the window moves to stay whole.
+ */
+export function windowPlace(position: Position, viewHeight = window.innerHeight, size: WindowSize | null = null, viewWidth = window.innerWidth): { right: number; bottom: number; height: number; width?: number } {
   const wanted = position.bottom + 56;
-  const height = Math.max(Math.min(320, viewHeight - 16), Math.min(620, viewHeight - wanted - 8));
-  return { right: position.right, bottom: Math.max(8, Math.min(wanted, viewHeight - height - 8)), height };
+  const within = (value: number, most: number): number => Math.round(Math.max(Math.min(SIZE_MIN, most - 16), Math.min(value, most - 16)));
+  const height = size ? within(size.height, viewHeight) : Math.max(Math.min(SIZE_MIN, viewHeight - 16), Math.min(620, viewHeight - wanted - 8));
+  const bottom = Math.max(8, Math.min(wanted, viewHeight - height - 8));
+  if (size === null) return { right: position.right, bottom, height };
+  const width = within(size.width, viewWidth);
+  return { right: Math.max(8, Math.min(position.right, viewWidth - width - 8)), bottom, height, width };
+}
+
+function storedSize(): WindowSize | null {
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(SIZE_KEY) ?? "null");
+    if (raw && typeof raw === "object" && Number.isFinite((raw as WindowSize).width) && Number.isFinite((raw as WindowSize).height)) return raw as WindowSize;
+  } catch { /* the default size */ }
+  return null;
 }
 
 function storedPosition(): Position | null {
@@ -103,6 +123,51 @@ export function Companion({ paneId, connected, focusTerminal }: {
   const orbRef = useRef<HTMLButtonElement>(null);
   const windowRef = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; y: number; start: Position; moved: boolean } | null>(null);
+  // the window's size is the owner's: dragged by its top-left corner, its top edge or its left edge, kept per browser
+  const [size, setSize] = useState<WindowSize | null>(storedSize);
+  const sizing = useRef<{ x: number; y: number; start: WindowSize; axis: string } | null>(null);
+  const keepSize = (next: WindowSize | null): void => {
+    setSize(next);
+    try { if (next === null) window.localStorage.removeItem(SIZE_KEY); else window.localStorage.setItem(SIZE_KEY, JSON.stringify(next)); } catch { /* the size lasts until a reload */ }
+  };
+  const shownSize = (): WindowSize => {
+    const box = windowRef.current?.getBoundingClientRect();
+    return { width: Math.round(box?.width ?? 440), height: Math.round(box?.height ?? 620) };
+  };
+  /** the size the screen allows: what a drag asks for never grows past it, so dragging back answers at once */
+  const fitSize = (next: WindowSize): WindowSize => {
+    const place = windowPlace(position, window.innerHeight, next, window.innerWidth);
+    return { width: place.width ?? next.width, height: place.height };
+  };
+  const onSizeDown = (event: ReactPointerEvent<HTMLElement>): void => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    sizing.current = { x: event.clientX, y: event.clientY, start: shownSize(), axis: event.currentTarget.dataset.companionResize ?? "both" };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const onSizeMove = (event: ReactPointerEvent<HTMLElement>): void => {
+    const held = sizing.current;
+    if (held === null) return;
+    // the window hangs from its bottom-right corner: up and left make it larger
+    setSize(fitSize({
+      width: held.axis === "y" ? held.start.width : held.start.width - (event.clientX - held.x),
+      height: held.axis === "x" ? held.start.height : held.start.height - (event.clientY - held.y),
+    }));
+  };
+  const onSizeUp = (event: ReactPointerEvent<HTMLElement>): void => {
+    if (sizing.current === null) return;
+    sizing.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    keepSize(size);
+  };
+  const onSizeKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const step = { ArrowUp: [0, SIZE_STEP], ArrowDown: [0, -SIZE_STEP], ArrowLeft: [SIZE_STEP, 0], ArrowRight: [-SIZE_STEP, 0] }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const now = shownSize();
+    keepSize(fitSize({ width: now.width + step[0]!, height: now.height + step[1]! }));
+  };
 
   // the server learns the viewed terminal whenever it changes, so every message carries the right one
   useEffect(() => {
@@ -269,8 +334,15 @@ export function Companion({ paneId, connected, focusTerminal }: {
       </button>
       {open && (
         <section ref={windowRef} id="companion-window" className="companion-window" role="dialog" aria-label={t("Project companion")} data-companion-window=""
-          style={windowPlace(position)}
+          style={windowPlace(position, window.innerHeight, size, window.innerWidth)}
           onKeyDown={(event) => { if (isCloseKey(event.nativeEvent) && !(event.target instanceof Element && event.target.closest("[role=menu], [role=listbox]"))) { event.stopPropagation(); fold(); } }}>
+          <div className="companion-resize-edge" data-companion-resize="y" onPointerDown={onSizeDown} onPointerMove={onSizeMove} onPointerUp={onSizeUp} onPointerCancel={onSizeUp} />
+          <div className="companion-resize-edge" data-companion-resize="x" onPointerDown={onSizeDown} onPointerMove={onSizeMove} onPointerUp={onSizeUp} onPointerCancel={onSizeUp} />
+          <button type="button" className="companion-resize" data-companion-resize="both" aria-label={t("Resize the companion window")}
+            title={t("Drag to resize. Arrow keys also resize. Double-click for the default size.")}
+            onPointerDown={onSizeDown} onPointerMove={onSizeMove} onPointerUp={onSizeUp} onPointerCancel={onSizeUp} onKeyDown={onSizeKey} onDoubleClick={() => keepSize(null)}>
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 7 7 1M1 11 11 1" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+          </button>
           <header className="companion-head">
             <div className="companion-title">
               <strong>{view?.name ?? t("Project companion")}</strong>
@@ -281,6 +353,7 @@ export function Companion({ paneId, connected, focusTerminal }: {
           </header>
           <div className="companion-tools">
             <button type="button" disabled={view === null || !connected} data-companion-status="" onClick={() => ask(COMPANION_STATUS_ASK)}>{t("Where am I?")}</button>
+            <button type="button" disabled={view === null || !connected} data-companion-teach="" onClick={() => ask(t("Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it."))}>{t("Teach me this")}</button>
             <button type="button" disabled={view === null} data-companion-quote="" onClick={quoteSelection}>{t("Ask about the selection")}</button>
             <button type="button" role="switch" aria-checked={wanted} data-companion-notices-switch="" onClick={toggleNotices}>{t("Point things out")}</button>
             {wanted && <button type="button" role="switch" aria-checked={auto} data-companion-auto-switch="" title={t("Starts a pre-mortem or a post-mortem by itself, at most once in five minutes. It uses your Claude plan.")} onClick={toggleAuto}>{t("Look into it by itself")}</button>}

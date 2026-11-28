@@ -1797,4 +1797,8 @@ export const JA: Record<string, string> = {
   "Look into it by itself": "自分で調べる",
   "The companion looked into something for you.": "コンパニオンが先に調べたことがあります。",
   "Starts a pre-mortem or a post-mortem by itself, at most once in five minutes. It uses your Claude plan.": "事前点検や事後整理を自分で始めます。5 分に 1 回までで、Claude プランの使用量を使います。",
+  "Resize the companion window": "コンパニオンのウィンドウサイズを変更",
+  "Drag to resize. Arrow keys also resize. Double-click for the default size.": "ドラッグでサイズを変更します。矢印キーでも変更でき、ダブルクリックで既定のサイズに戻ります。",
+  "Teach me this": "これを教えて",
+  "Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it.": "このターミナルで今いちばん理解しておくべきことを一つ教えて。やさしく説明して、理解できたか確認して。",
 };

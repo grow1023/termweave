@@ -47,6 +47,28 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+/* the owner sizes the window by its top-left corner, its top edge or its left edge (it hangs from the bottom right) */
+.companion-resize, .companion-resize-edge { position: absolute; z-index: 1; touch-action: none; }
+.companion-resize-edge[data-companion-resize="y"] { top: 0; right: 0; left: 20px; height: 6px; cursor: ns-resize; }
+.companion-resize-edge[data-companion-resize="x"] { top: 20px; bottom: 0; left: 0; width: 6px; cursor: ew-resize; }
+.companion-resize {
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-xl) 0 var(--radius-md) 0;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: nwse-resize;
+}
+.companion-resize svg { width: 10px; height: 10px; }
+.companion-resize:hover { background: var(--bg-hover); color: var(--text); }
+.companion-resize:focus-visible { outline: var(--ring); outline-offset: calc(-1 * var(--ring-offset)); }
 .companion-head {
   display: flex;
   align-items: flex-start;
@@ -148,7 +170,8 @@
 .companion-mic-help span { flex: 1 1 12em; min-width: 0; }
 .companion-mic-help button, .companion-mic-help a { background: var(--bg-elevated); }
 .companion-alert { margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--danger-text); font-size: var(--fs-sm); }
-.companion-chat { position: relative; flex: 1 1 auto; min-height: 0; container-type: size; }
+/* isolation: the chat's own layers stay under the window's resize handles */
+.companion-chat { position: relative; flex: 1 1 auto; min-height: 0; container-type: size; isolation: isolate; }
 .companion-chat-root { position: absolute; inset: 0; }
 /* an action's card is what the owner must read whole: the conversation above gives way to it, and a card
    taller than most of the window scrolls with its buttons in reach */
@@ -156,7 +179,9 @@
 .companion-foot { margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); color: var(--text-dim); font-size: var(--fs-xs); }
 
 @media (max-width: 640px) {
-  .companion-window { right: 8px !important; left: 8px; width: auto; }
+  .companion-window { right: 8px !important; left: 8px; width: auto !important; }
+  .companion-resize-edge[data-companion-resize="x"] { display: none; }
+  .companion-resize { width: var(--touch-target); height: var(--touch-target); }
   .companion-tools button, .companion-close, .companion-notices button, .companion-voice button, .companion-mic-help a { min-height: var(--touch-target); }
   .companion-speak { width: var(--touch-target); }
   .companion-notices .companion-notice-dismiss { width: var(--touch-target); }

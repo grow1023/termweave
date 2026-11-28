@@ -1795,4 +1795,8 @@ export const KO: Record<string, string> = {
   "Look into it by itself": "알아서 살펴보기",
   "The companion looked into something for you.": "동행이 먼저 살펴본 것이 있습니다.",
   "Starts a pre-mortem or a post-mortem by itself, at most once in five minutes. It uses your Claude plan.": "사전 점검이나 사후 정리를 스스로 시작합니다. 5분에 한 번까지이며, Claude 요금제 사용량을 씁니다.",
+  "Resize the companion window": "동행 창 크기 조절",
+  "Drag to resize. Arrow keys also resize. Double-click for the default size.": "끌어서 크기를 바꿉니다. 화살표 키로도 바꿀 수 있고, 두 번 누르면 기본 크기로 돌아갑니다.",
+  "Teach me this": "이거 가르쳐 줘",
+  "Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it.": "지금 이 터미널에서 내가 가장 먼저 이해해야 할 것 하나를 가르쳐 줘. 쉽게 설명하고, 내가 이해했는지 확인해 줘.",
 };

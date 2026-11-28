@@ -1799,4 +1799,8 @@ export const ZH: Record<string, string> = {
   "Look into it by itself": "自动查看",
   "The companion looked into something for you.": "同伴已主动查看了一些内容。",
   "Starts a pre-mortem or a post-mortem by itself, at most once in five minutes. It uses your Claude plan.": "自动开始事前检查或事后回顾，五分钟最多一次，会使用您的 Claude 套餐用量。",
+  "Resize the companion window": "调整同伴窗口大小",
+  "Drag to resize. Arrow keys also resize. Double-click for the default size.": "拖动可调整大小。也可用方向键调整，双击恢复默认大小。",
+  "Teach me this": "教我这个",
+  "Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it.": "教我这个终端里现在最需要弄懂的一件事。请简单说明，然后确认我是否理解。",
 };
