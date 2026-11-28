@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "68801fa55f56996d8255f9c10c0c504bba134567",
-  "reviewedHead": "6db72ba896c6d4a20a26ab32b8000adae0e48f01",
+  "baselineCommit": "6db72ba896c6d4a20a26ab32b8000adae0e48f01",
+  "reviewedHead": "78179985d011fd2ad3c84d07bac943c7d2033e1e",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,23 +75,39 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "68801fa55f56996d8255f9c10c0c504bba134567",
+    "since": "6db72ba896c6d4a20a26ab32b8000adae0e48f01",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
+      "scripts/ui-literals.test.ts",
+      "server/bots/api.ts",
+      "server/bots/runtime.ts",
+      "server/bots/session/permission.ts",
+      "server/bots/session/sdk.test.ts",
+      "server/companion.test.ts",
       "server/companion.ts",
+      "server/index.ts",
+      "server/voice.test.ts",
+      "server/voice.ts",
+      "shared/bots/chat.ts",
+      "shared/companion.ts",
       "shared/product.ts",
       "src/components/Companion.css",
-      "src/components/Companion.test.ts",
       "src/components/Companion.tsx",
+      "src/components/SettingsDialog.tsx",
       "src/lib/i18n.ja.ts",
       "src/lib/i18n.ko.ts",
       "src/lib/i18n.zh.ts",
-      "src/orca/i18n/companion.json"
+      "src/orca/bots/settings/BotRuntimeRows.tsx",
+      "src/orca/bots/settings/BotSettingsView.tsx",
+      "src/orca/chat/bot/BotModelPicker.tsx",
+      "src/orca/i18n/session-shell.json",
+      "tools/mac-app/build.sh",
+      "tools/mac-app/main.swift"
     ],
-    "summary": "Automated review for v0.3.70 by tools/public-release/auto_release.sh. 13 file(s) changed since 68801fa55f56. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(companion): a window the owner can resize, and a companion that tutors"
+    "summary": "Automated review for v0.3.71 by tools/public-release/auto_release.sh. 29 file(s) changed since 6db72ba896c6. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(companion): a model and reasoning picker, a microphone the Mac app can open, Fish Audio dictation"
   },
   "readiness": {
     "verified": [
