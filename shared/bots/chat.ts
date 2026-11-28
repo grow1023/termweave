@@ -212,8 +212,20 @@ export interface JournalPage {
 export type BotChatStatus = "working" | "waiting" | "blocked" | "done" | "offline";
 
 /** A session bot's permission setting. Full access is left out on purpose for the first version (spec 9.3). */
-export type BotPermissionMode = "ask" | "accept-edits" | "auto" | "own";
-export const BOT_PERMISSION_MODES: readonly BotPermissionMode[] = ["ask", "accept-edits", "auto", "own"];
+export type BotPermissionMode = "ask" | "accept-edits" | "auto" | "own" | "bypass";
+export const BOT_PERMISSION_MODES: readonly BotPermissionMode[] = ["ask", "accept-edits", "auto", "own", "bypass"];
+/** What a session bot can be set to: `bypass` is for a terminal bot only, where the owner sees every command run. */
+export const SESSION_PERMISSION_MODES: readonly BotPermissionMode[] = ["ask", "accept-edits", "auto", "own"];
+/** `claude --permission-mode <value>` for a terminal bot; null: no flag, so the owner's own Claude settings decide. */
+export function cliPermissionMode(mode: BotPermissionMode | undefined): string | null {
+  switch (mode) {
+    case "ask": return "default";
+    case "accept-edits": return "acceptEdits";
+    case "auto": return "auto";
+    case "bypass": return "bypassPermissions";
+    default: return null;
+  }
+}
 
 /** How hard a bot's model reasons. null on a bot: the model's own default. */
 export type BotEffort = "low" | "medium" | "high" | "xhigh" | "max";

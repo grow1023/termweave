@@ -95,11 +95,13 @@ function EffortRow({ efforts, current, busy, onPick, t }: { efforts: readonly Bo
   );
 }
 
-export function BotModelPicker({ bot, readOnly, running }: {
+export function BotModelPicker({ bot, readOnly, running, onChanged }: {
   bot: Bot;
   readOnly: boolean;
   /** the model and effort the chat itself reports, shown while the bot has none set */
   running?: { model: string | null; effort: string | null };
+  /** a bot that is not in the bots list (the project companion) tells its owner about the change here */
+  onChanged?: (bot: Bot) => void;
 }) {
   const t = useT();
   const listId = useId();
@@ -133,7 +135,7 @@ export function BotModelPicker({ bot, readOnly, running }: {
     setError(null);
     void botsApi.setModel(bot.id, patch)
       // a terminal bot came back in a new terminal: the screen follows it there
-      .then(() => { if (!session) openBotWhereItRuns(bot.id); })
+      .then((next) => { onChanged?.(next); if (!session) openBotWhereItRuns(bot.id); })
       .catch((failure: unknown) => setError(botErrorText(failure, t)))
       .finally(() => setBusy(false));
   };

@@ -23,7 +23,7 @@ export interface BotDeps {
   createWorkspace(cwd: string, label: string): Promise<{ workspaceId: string; paneId: string }>;
   /** `cwd`: the folder the agent opens in, marked trusted for it first (server/bots/trust.ts);
    *  `resume`: a Claude session id to continue (`claude --resume`), for a bot switched back from a session */
-  startAgent(kind: BotAgent, paneId: string, cwd: string, resume?: string | null, model?: string | null, effort?: BotEffort | null): Promise<void>;
+  startAgent(kind: BotAgent, paneId: string, cwd: string, resume?: string | null, model?: string | null, effort?: BotEffort | null, permissionMode?: BotPermissionMode): Promise<void>;
   /** type a message into an agent's prompt, as the composer does */
   submit(paneId: string, text: string): Promise<void>;
   /** press Enter in a pane: a message an agent took while it was still starting sits in its input line */
@@ -313,7 +313,7 @@ export class BotRuntime {
       const { paneId } = await this.deps.createWorkspace(bot.home, `Bot · ${bot.name}`);
       this.deps.store.updateBot(bot.id, { paneId });
       // a bot switched back from a session continues that conversation in the terminal
-      await this.deps.startAgent(bot.agent, paneId, bot.home, bot.agent === "claude" ? bot.claudeSessionId ?? null : null, bot.agent === "claude" ? bot.model ?? null : null, bot.agent === "claude" ? bot.effort ?? null : null);
+      await this.deps.startAgent(bot.agent, paneId, bot.home, bot.agent === "claude" ? bot.claudeSessionId ?? null : null, bot.agent === "claude" ? bot.model ?? null : null, bot.agent === "claude" ? bot.effort ?? null : null, bot.agent === "claude" ? bot.permissionMode : undefined);
       await this.ready(paneId);
       return paneId;
     })();

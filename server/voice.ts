@@ -84,6 +84,11 @@ function writeJsonPrivate(path: string, value: unknown): void {
   renameSync(temporary, path);
 }
 
+/** true for Fish Audio's API host, whose speech-to-text is not OpenAI-compatible */
+export function isFishAudio(base: string): boolean {
+  try { return new URL(base).hostname === "api.fish.audio"; } catch { return false; }
+}
+
 function baseUrlOf(value: string): string {
   let url: URL;
   try { url = new URL(value.trim()); } catch { throw invalid("base_url must be an http(s) URL"); }
@@ -303,10 +308,20 @@ export class VoiceService {
     for (const language of clip.languages) form.append("languages[]", language);
     for (const keyword of clip.keywords) form.append("keywords[]", keyword);
     form.append("prompt", PROMPTS[clip.mode]);
+    // Fish Audio is not OpenAI-shaped: POST /v1/asr, the model in a header, the clip in `audio`, one JSON answer
+    const fish = isFishAudio(base);
+    const fishForm = new FormData();
+    if (fish) {
+      fishForm.append("audio", new File([clip.audio], clip.filename, { type: clip.audio.type }));
+      const language = clip.languages[0]?.slice(0, 2).toLowerCase();
+      if (language) fishForm.append("language", language);
+    }
 
     let response: Response;
     try {
-      response = await this.fetch(`${base}/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: upstream });
+      response = fish
+        ? await this.fetch(`${new URL(base).origin}/v1/asr`, { method: "POST", headers: { authorization: `Bearer ${key}`, model: transcribeModel.startsWith("transcribe-") ? transcribeModel : "transcribe-1" }, body: fishForm, signal: upstream })
+        : await this.fetch(`${base}/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: upstream });
     } catch (error) {
       throw new VoiceError("provider_error", 502, scrub(`Could not reach the provider: ${errorMessage(error)}`, key));
     }
@@ -330,7 +345,8 @@ export class VoiceService {
           return;
         }
         send({ type: "done", text: transcript });
-        if (clip.polish && transcript.trim()) {
+        // Fish Audio has no chat model to tidy with: its transcript is the final text
+        if (clip.polish && !fish && transcript.trim()) {
           try {
             send({ type: "polished", text: await this.polish(base, key, polishModel, clip.mode, transcript, upstream) });
           } catch (error) {

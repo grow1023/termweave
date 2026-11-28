@@ -3,7 +3,7 @@
 import { MonitorCog, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 
-import { BOT_PERMISSION_MODES, type BotPermissionMode } from "../../../../shared/bots/chat.ts";
+import { BOT_PERMISSION_MODES, SESSION_PERMISSION_MODES, type BotPermissionMode } from "../../../../shared/bots/chat.ts";
 import { openBotWhereItRuns, reloadBots } from "../../../lib/bots.ts";
 import { useT } from "../../../lib/i18n.ts";
 import { Button } from "../../ui/button.tsx";
@@ -102,16 +102,21 @@ function modeText(mode: BotPermissionMode, t: ReturnType<typeof useT>): { title:
     case "accept-edits": return { title: t("Accept edits"), detail: t("Edits files without asking; asks before it runs a command.") };
     case "auto": return { title: t("Auto"), detail: t("A safety check approves routine actions without asking and stops risky ones.") };
     case "own": return { title: t("My Claude settings"), detail: t("Follows the permission rules in your own Claude Code settings.") };
+    case "bypass": return { title: t("Bypass permissions"), detail: t("Never asks. Edits files and runs any command with no check. Only for a project you can restore.") };
   }
 }
 
-/** A session bot's tool permissions: one of four modes, each said in one plain line. */
+/** A Claude bot's tool permissions, each mode said in one plain line. A terminal bot can also run with no checks, and takes a change by a restart of its terminal. */
 export function PermissionsRow({ bot, readOnly }: { bot: Bot; readOnly: boolean }) {
   const t = useT();
   const name = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const current: BotPermissionMode = bot.permissionMode ?? "ask";
+  const session = bot.runtime === "session";
+  // a terminal bot with nothing set starts with no flag: the owner's own Claude settings decide
+  const modes = session ? SESSION_PERMISSION_MODES : BOT_PERMISSION_MODES;
+  const stored = bot.permissionMode ?? (session ? "ask" : "own");
+  const current: BotPermissionMode = modes.includes(stored) ? stored : "ask";
   const pick = async (mode: BotPermissionMode): Promise<void> => {
     if (busy || mode === current) return;
     setBusy(true);
@@ -126,7 +131,7 @@ export function PermissionsRow({ bot, readOnly }: { bot: Bot; readOnly: boolean 
           <span className="min-w-0 truncate">{t("Permissions")}</span>
         </legend>
         <div className="mt-1.5 flex min-w-0 flex-col gap-0.5 pl-6.5">
-          {BOT_PERMISSION_MODES.map((mode) => {
+          {modes.map((mode) => {
             const text = modeText(mode, t);
             return (
               <label key={mode} className="flex min-w-0 cursor-pointer items-start gap-2 rounded-sm py-1 has-disabled:cursor-default pointer-coarse:min-h-11 pointer-coarse:items-center">
@@ -140,6 +145,7 @@ export function PermissionsRow({ bot, readOnly }: { bot: Bot; readOnly: boolean 
           })}
         </div>
       </fieldset>
+      {session ? null : <p className="pl-6.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{t("A change restarts the bot's terminal. The conversation continues.")}</p>}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>
   );

@@ -43,6 +43,8 @@ const SDK_MODE: Record<BotPermissionMode, SessionPermissionMode | null> = {
   auto: "auto",
   // the CLI applies the user's own `defaultMode` from settings
   own: null,
+  // a session bot never runs without checks: the mode is a terminal bot's, and a bot switched over with it asks first
+  bypass: "default",
 };
 
 export function sdkPermissionMode(mode: BotPermissionMode): SessionPermissionMode | null {

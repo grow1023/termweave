@@ -182,11 +182,13 @@ export function SettingsDialog({ open, onClose, actions, updates, auth, onEnable
   // Voice input: the server only says whether it holds a key; the key typed here is never kept past a save
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [voiceKey, setVoiceKey] = useState("");
+  // which server the key belongs to; Fish Audio is asked in its own shape by the server
+  const [voiceFish, setVoiceFish] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [micDenied, setMicDenied] = useState(false);
   useEffect(() => {
-    if (open) fetchVoiceStatus().then(setVoice, () => setVoice(null));
+    if (open) fetchVoiceStatus().then((status) => { setVoice(status); setVoiceFish(status.base_url.includes("api.fish.audio")); }, () => setVoice(null));
   }, [open]);
   /** ask now, so the first dictation does not stop at the browser's permission prompt */
   const toggleVoiceInput = async (voiceInput: boolean) => {
@@ -200,7 +202,7 @@ export function SettingsDialog({ open, onClose, actions, updates, auth, onEnable
     setVoiceBusy(true);
     try {
       // the save answers the new status itself: no second request that could fail after it
-      const saved = await saveVoiceConfig({ api_key });
+      const saved = await saveVoiceConfig(api_key === null ? { api_key } : { api_key, base_url: voiceFish ? "https://api.fish.audio/v1" : "https://api.openai.com/v1" });
       setVoiceKey("");
       setVoiceError(null);
       setVoice(saved);
@@ -667,11 +669,15 @@ export function SettingsDialog({ open, onClose, actions, updates, auth, onEnable
                   )}
                   {voice && voice.source !== "env" && (
                     <form className="voice-key" onSubmit={(event) => { event.preventDefault(); if (voiceKey.trim()) void changeVoiceKey(voiceKey.trim()); }}>
+                      <select className="input voice-key-provider" data-voice-provider="" aria-label={t("Provider")} value={voiceFish ? "fish" : "openai"} onChange={(event) => setVoiceFish(event.target.value === "fish")}>
+                        <option value="openai">OpenAI</option>
+                        <option value="fish">Fish Audio</option>
+                      </select>
                       <input
                         className="input voice-key-input"
                         type="password"
                         value={voiceKey}
-                        placeholder="sk-..."
+                        placeholder={voiceFish ? "Fish Audio API key" : "sk-..."}
                         aria-label={t("OpenAI API key")}
                         autoComplete="off"
                         spellCheck={false}

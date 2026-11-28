@@ -566,6 +566,7 @@ export const KO: Record<string, string> = {
   "No OpenAI key: the browser's speech recognition is used": "OpenAI 키가 없어 브라우저의 음성 인식을 사용합니다",
   "No microphone found": "마이크를 찾을 수 없습니다",
   "No microphone input": "마이크 입력 없음",
+  "Provider": "제공자",
   "OpenAI API key": "OpenAI API 키",
   "OpenAI key saved on this PC": "OpenAI 키가 이 PC에 저장되었습니다",
   "OpenAI key set by HERDR_WEB_OPENAI_API_KEY": "HERDR_WEB_OPENAI_API_KEY 환경 변수에 OpenAI 키가 설정되어 있습니다",
@@ -1799,4 +1800,6 @@ export const KO: Record<string, string> = {
   "Drag to resize. Arrow keys also resize. Double-click for the default size.": "끌어서 크기를 바꿉니다. 화살표 키로도 바꿀 수 있고, 두 번 누르면 기본 크기로 돌아갑니다.",
   "Teach me this": "이거 가르쳐 줘",
   "Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it.": "지금 이 터미널에서 내가 가장 먼저 이해해야 할 것 하나를 가르쳐 줘. 쉽게 설명하고, 내가 이해했는지 확인해 줘.",
+  "Bypass permissions": "권한 확인 건너뛰기",
+  "Never asks. Edits files and runs any command with no check. Only for a project you can restore.": "묻지 않습니다. 확인 없이 파일을 고치고 어떤 명령이든 실행합니다. 되돌릴 수 있는 프로젝트에서만 쓰세요.",
 };

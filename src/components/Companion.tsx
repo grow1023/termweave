@@ -13,6 +13,7 @@ import { isCloseKey } from "../lib/modalFocus.ts";
 import { appendToDraft } from "../lib/paneNotes.ts";
 import { terminalSelection } from "../lib/terminalSelection.ts";
 import { botsApi } from "../orca/bots/data.ts";
+import { BotModelPicker } from "../orca/chat/bot/BotModelPicker.tsx";
 import { SessionChat } from "../orca/chat/session/SessionChat.tsx";
 import { OrcaRoot } from "../orca/OrcaRoot.tsx";
 import { CompanionVoice } from "./CompanionVoice.tsx";
@@ -349,6 +350,13 @@ export function Companion({ paneId, connected, focusTerminal }: {
               {/* which terminal "this" means: it follows the terminal in view */}
               <span className="companion-viewing" data-companion-viewing={view?.pane.pane_id ?? ""}>{view ? t("Viewing: {terminal}", { terminal: paneName }) : t("Loading…")}</span>
             </div>
+            {/* the same picker a bot's chat has: the companion's own model and reasoning effort */}
+            {view && (
+              <OrcaRoot className="companion-model">
+                <BotModelPicker readOnly={false} bot={{ id: view.id, name: view.name, agent: "claude", home: "", repo: view.project, paused: false, paneId: null, runtime: "session", createdAt: "", model: view.model, effort: view.effort }}
+                  onChanged={(bot) => setView((current) => current && current.id === bot.id ? { ...current, model: bot.model ?? null, effort: bot.effort ?? null } : current)} />
+              </OrcaRoot>
+            )}
             <button type="button" className="companion-close" aria-label={t("Close")} onClick={fold}><X aria-hidden="true" /></button>
           </header>
           <div className="companion-tools">

@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import type { BotChatStatus, JournalDirection, JournalRow, PromptAnswer } from "../shared/bots/chat.ts";
+import { BOT_EFFORTS, isBotEffort, type BotChatStatus, type BotEffort, type BotModelOption, type JournalDirection, type JournalRow, type PromptAnswer } from "../shared/bots/chat.ts";
 import type { Bot } from "../shared/bots/types.ts";
 import { COMPANION_PREFIX, COMPANION_STATUS_ASK, isCompanionId, maskSecrets, withCompanionContext, type CompanionNotice, type CompanionView } from "../shared/companion.ts";
 import type { ConversationTurn } from "../shared/protocol.ts";
@@ -155,7 +155,7 @@ export class Companions {
       this.store.addBot(bot);
     }
     this.viewed = new Map([...this.viewed, [bot.id, paneId]]);
-    return { id: bot.id, project, name: bot.name, pane: { pane_id: pane.pane_id, label: pane.label ?? pane.pane_id, number: pane.number ?? null } };
+    return { id: bot.id, project, name: bot.name, pane: { pane_id: pane.pane_id, label: pane.label ?? pane.pane_id, number: pane.number ?? null }, model: bot.model ?? null, effort: bot.effort ?? null };
   }
 
   /** The context block for one message: the viewed terminal, then the project's other terminals. */
@@ -205,6 +205,21 @@ export class Companions {
     return bot;
   }
 
+  /** The models the owner's account can use, as a live session lists them; empty before the first one. */
+  async models(id: string): Promise<{ models: BotModelOption[] }> {
+    this.mustCompanion(id);
+    return { models: await this.host.models(id) ?? [] };
+  }
+
+  /** The owner picks this companion's model or reasoning effort: a live session takes it from its next turn. */
+  async setModel(id: string, change: { model?: string | null; effort?: BotEffort | null }): Promise<Bot> {
+    this.mustCompanion(id);
+    const updated = this.store.updateBot(id, change);
+    if (!updated) throw new BotError("unknown_companion", "no such companion");
+    await this.host.settingsChanged(id, change);
+    return updated;
+  }
+
   async tell(id: string, text: string, clientMessageId?: string, voice?: { heard?: string }): Promise<{ clientMessageId: string; state: "accepted" | "queued" }> {
     this.mustCompanion(id);
     if (voice) {
@@ -250,7 +265,7 @@ async function answered(run: () => unknown): Promise<Response> {
  */
 export async function handleCompanionRequest(request: Request, url: URL, companions: Companions, readOnly: boolean): Promise<Response | null> {
   const { pathname } = url;
-  const chat = /^\/api\/bots\/(companion-[0-9a-f]{8})\/(chat|message|stop|prompts\/[^/]+)$/.exec(pathname);
+  const chat = /^\/api\/bots\/(companion-[0-9a-f]{8})(?:\/(chat|message|stop|models|prompts\/[^/]+))?$/.exec(pathname);
   if (pathname !== "/api/companion/view" && pathname !== "/api/companion/notices" && !chat) return null;
   if (readOnly) return refuse(403, "read_only", "this device can only watch");
   if (pathname === "/api/companion/view") {
@@ -266,7 +281,21 @@ export async function handleCompanionRequest(request: Request, url: URL, compani
     const dismiss = typeof input?.dismiss === "string" && input.dismiss.length <= 400 ? input.dismiss : undefined;
     return companion === null ? refuse(400, "missing_id", "id is required") : answered(() => companions.notices(companion, dismiss));
   }
-  const [, id, section] = chat as unknown as [string, string, string];
+  const [, id, section] = chat as unknown as [string, string, string | undefined];
+  if (section === undefined) {
+    // the model and the reasoning effort, the same body a bot's PATCH takes
+    if (request.method !== "PATCH") return refuse(405, "method_not_allowed", "use PATCH");
+    const input = await body(request);
+    if (input === null) return refuse(400, "invalid_body", "the body is a JSON object");
+    if (input.model !== undefined && input.model !== null && (typeof input.model !== "string" || input.model.trim() === "" || input.model.length > 200)) return refuse(400, "invalid_model", "model is a model name, or null for the default");
+    if (input.effort !== undefined && input.effort !== null && !isBotEffort(input.effort)) return refuse(400, "invalid_effort", `effort is one of ${BOT_EFFORTS.join(", ")}, or null for the default`);
+    if (input.model === undefined && input.effort === undefined) return refuse(400, "nothing_to_change", "model or effort is required");
+    return answered(() => companions.setModel(id, {
+      ...(input.model !== undefined ? { model: input.model === null ? null : (input.model as string).trim() } : {}),
+      ...(input.effort !== undefined ? { effort: input.effort as BotEffort | null } : {}),
+    }));
+  }
+  if (section === "models") return request.method === "GET" ? answered(() => companions.models(id)) : refuse(405, "method_not_allowed", "use GET");
   if (section === "chat" && request.method === "GET") {
     const direction = url.searchParams.get("direction") ?? "tail";
     if (direction !== "tail" && direction !== "before" && direction !== "after") return refuse(400, "invalid_direction", "direction is tail, before or after");

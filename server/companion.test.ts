@@ -89,3 +89,20 @@ test("routes: a watching device is refused, a bot's own path is not taken, bad i
   expect((await call("POST", "/api/bots/companion-00000000/message", { text: "hi" }))?.status).toBe(400);
   expect((await call("GET", `/api/bots/${view.id}/chat?direction=sideways`))?.status).toBe(400);
 });
+
+test("routes: the owner picks the companion's model and reasoning effort, and the next view shows them", async () => {
+  const view = await (await call("POST", "/api/companion/view", { pane_id: "w1:p1" }))!.json() as { id: string; model: string | null; effort: string | null };
+  expect([view.model, view.effort]).toEqual([null, null]);
+  expect((await call("PATCH", `/api/bots/${view.id}`, { effort: "huge" }))?.status).toBe(400);
+  expect((await call("PATCH", `/api/bots/${view.id}`, {}))?.status).toBe(400);
+  expect((await call("PATCH", `/api/bots/${view.id}`, { model: "opus" }, true))?.status).toBe(403);
+  expect((await call("PATCH", "/api/bots/companion-00000000", { model: "opus" }))?.status).toBe(400);
+  const set = await call("PATCH", `/api/bots/${view.id}`, { model: " opus ", effort: "high" });
+  expect(set?.status).toBe(200);
+  expect(await set!.json()).toMatchObject({ id: view.id, model: "opus", effort: "high" });
+  expect(await (await call("POST", "/api/companion/view", { pane_id: "w1:p1" }))!.json()).toMatchObject({ model: "opus", effort: "high" });
+  // back to the defaults, one at a time
+  expect(await (await call("PATCH", `/api/bots/${view.id}`, { effort: null }))!.json()).toMatchObject({ model: "opus", effort: null });
+  // no session ran yet, so there is no list to show: the picker still offers the default
+  expect(await (await call("GET", `/api/bots/${view.id}/models`))!.json()).toEqual({ models: [] });
+});

@@ -22,6 +22,8 @@ cat > "$app/Contents/Info.plist" <<EOF
  <key>CFBundleShortVersionString</key><string>1.0</string>
  <key>LSMinimumSystemVersion</key><string>13.0</string>
  <key>NSHighResolutionCapable</key><true/>
+ <key>NSMicrophoneUsageDescription</key><string>TermWeave uses the microphone only while you hold the voice button, to turn what you say into text.</string>
+ <key>NSSpeechRecognitionUsageDescription</key><string>TermWeave turns what you say to the companion into text.</string>
  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 EOF

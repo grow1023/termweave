@@ -563,6 +563,7 @@ export const JA: Record<string, string> = {
   "No OpenAI key: the browser's speech recognition is used": "OpenAI キーがないため、ブラウザーの音声認識を使用します",
   "No microphone found": "マイクが見つかりません",
   "No microphone input": "マイク入力がありません",
+  "Provider": "プロバイダー",
   "OpenAI API key": "OpenAI API キー",
   "OpenAI key saved on this PC": "OpenAI キーをこの PC に保存しました",
   "OpenAI key set by HERDR_WEB_OPENAI_API_KEY": "HERDR_WEB_OPENAI_API_KEY で OpenAI キーが設定されています",
@@ -1801,4 +1802,6 @@ export const JA: Record<string, string> = {
   "Drag to resize. Arrow keys also resize. Double-click for the default size.": "ドラッグでサイズを変更します。矢印キーでも変更でき、ダブルクリックで既定のサイズに戻ります。",
   "Teach me this": "これを教えて",
   "Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it.": "このターミナルで今いちばん理解しておくべきことを一つ教えて。やさしく説明して、理解できたか確認して。",
+  "Bypass permissions": "権限確認をスキップ",
+  "Never asks. Edits files and runs any command with no check. Only for a project you can restore.": "確認しません。チェックなしでファイルを編集し、どのコマンドも実行します。元に戻せるプロジェクトでのみ使ってください。",
 };

@@ -215,7 +215,7 @@ function RootPage({ bot, readOnly, open, onDeleted }: { bot: Bot; readOnly: bool
       <SettingsInsetGroup title={t("Agent")}>
         <SettingsInsetRow icon={<BotIcon />} title={t("Agent")} value={agent} />
         <RuntimeRow bot={bot} readOnly={readOnly} />
-        {bot.runtime === "session" ? <PermissionsRow bot={bot} readOnly={readOnly} /> : null}
+        {bot.runtime === "session" || bot.agent === "claude" ? <PermissionsRow bot={bot} readOnly={readOnly} /> : null}
         <RepoRow bot={bot} readOnly={readOnly} />
         <ActiveRow bot={bot} readOnly={readOnly} />
       </SettingsInsetGroup>

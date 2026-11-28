@@ -187,3 +187,6 @@
   .companion-notices .companion-notice-dismiss { width: var(--touch-target); }
   .companion-close { width: var(--touch-target); }
 }
+
+/* the model and reasoning picker in the head: it keeps its own width and never pushes the title out */
+.companion-model { flex: none; margin-left: auto; min-width: 0; }

@@ -1,3 +1,4 @@
+import type { BotEffort } from "./bots/chat.ts";
 /**
  * The project companion: one read-only chat per project that knows which terminal the owner is
  * viewing. Shared by the server (server/companion.ts) and the screen (src/components/Companion.tsx).
@@ -17,6 +18,10 @@ export interface CompanionView {
   name: string;
   /** the terminal the companion takes as "the one you are viewing" */
   pane: { pane_id: string; label: string; number: number | null };
+  /** the model the owner chose for this companion; null: Claude Code's default */
+  model: string | null;
+  /** the reasoning effort the owner chose; null: the model's default */
+  effort: BotEffort | null;
 }
 
 /** Something the companion points out unasked; it only marks the orb (server/companion-watch.ts). */

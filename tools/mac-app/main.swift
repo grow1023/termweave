@@ -118,6 +118,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         decisionHandler(.allow)
     }
 
+    // The page asks for the microphone (voice input, the companion). Only TermWeave's own local page gets
+    // it; macOS still asks the owner once for the app itself (NSMicrophoneUsageDescription in Info.plist).
+    @available(macOS 12.0, *)
+    func webView(_ w: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame f: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let own = origin.host == home.host && origin.port == (home.port ?? 80)
+        decisionHandler(own && type == .microphone ? .grant : .deny)
+    }
+
     func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration,
                  for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
         if let url = a.request.url { NSWorkspace.shared.open(url) }

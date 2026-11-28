@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 
 import { BotError } from "../runtime.ts";
 import { buildClaudeEnv, CLAUDE_ENTRYPOINT, CLAUDE_SDK_ENTRYPOINT, codeModeResumeRefusal, createClaudeSpawner, ownerCodeMode, resolveClaudeBinary } from "./sdk.ts";
+import { cliPermissionMode } from "../../../shared/bots/chat.ts";
 import { allowForSession, allowOnce, denyResult, permissionModeOptions, sdkPermissionMode, type PermissionRequest } from "./permission.ts";
 
 let roots: string[] = [];
@@ -165,6 +166,12 @@ describe("permission helpers", () => {
     expect(permissionModeOptions("accept-edits")).toEqual({ permissionMode: "acceptEdits" });
     expect(permissionModeOptions("auto")).toEqual({ permissionMode: "auto" });
     expect(permissionModeOptions("own")).toEqual({});
+    // a terminal bot's mode: a session never runs without checks, and the terminal gets the CLI's flag
+    expect(permissionModeOptions("bypass")).toEqual({ permissionMode: "default" });
+    expect(cliPermissionMode("bypass")).toBe("bypassPermissions");
+    expect(cliPermissionMode("ask")).toBe("default");
+    expect(cliPermissionMode("own")).toBeNull();
+    expect(cliPermissionMode(undefined)).toBeNull();
     expect(sdkPermissionMode("own")).toBeNull();
   });
 

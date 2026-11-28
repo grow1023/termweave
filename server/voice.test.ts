@@ -229,6 +229,23 @@ describe("voice transcribe", () => {
     expect((form.get("file") as File).name).toBe("audio.webm");
   });
 
+  it("asks Fish Audio in its own shape when the server is api.fish.audio, and does not tidy", async () => {
+    handler = () => Response.json({ text: "테스트가 왜 실패했어", duration: 1.2 });
+    const env = { HERDR_WEB_OPENAI_API_KEY: KEY, HERDR_WEB_OPENAI_BASE_URL: "https://api.fish.audio/v1" };
+    const response = await transcribe(service(env), clipForm({ polish: "1" }));
+    expect(await events(response)).toEqual([{ type: "done", text: "테스트가 왜 실패했어" }]);
+    expect(requests).toHaveLength(1);
+    const [request] = requests;
+    expect(request!.url).toBe("https://api.fish.audio/v1/asr");
+    const headers = new Headers(request!.init.headers);
+    expect(headers.get("authorization")).toBe(`Bearer ${KEY}`);
+    expect(headers.get("model")).toBe("transcribe-1");
+    const form = request!.init.body as FormData;
+    expect((form.get("audio") as File).name).toBe("audio.webm");
+    expect(form.get("language")).toBe("ko");
+    expect(form.get("file")).toBeNull();
+  });
+
   it("adds the polished text when asked", async () => {
     handler = (url, init) => {
       if (url.endsWith("/audio/transcriptions")) return transcriptAnswer();

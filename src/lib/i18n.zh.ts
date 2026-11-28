@@ -565,6 +565,7 @@ export const ZH: Record<string, string> = {
   "No OpenAI key: the browser's speech recognition is used": "未设置 OpenAI 密钥，将使用浏览器的语音识别",
   "No microphone found": "未找到麦克风",
   "No microphone input": "没有麦克风输入",
+  "Provider": "提供商",
   "OpenAI API key": "OpenAI API 密钥",
   "OpenAI key saved on this PC": "OpenAI 密钥已保存在此电脑上",
   "OpenAI key set by HERDR_WEB_OPENAI_API_KEY": "已通过 HERDR_WEB_OPENAI_API_KEY 设置 OpenAI 密钥",
@@ -1803,4 +1804,6 @@ export const ZH: Record<string, string> = {
   "Drag to resize. Arrow keys also resize. Double-click for the default size.": "拖动可调整大小。也可用方向键调整，双击恢复默认大小。",
   "Teach me this": "教我这个",
   "Teach me the one thing on this terminal that I most need to understand now. Explain it simply, then check that I got it.": "教我这个终端里现在最需要弄懂的一件事。请简单说明，然后确认我是否理解。",
+  "Bypass permissions": "跳过权限确认",
+  "Never asks. Edits files and runs any command with no check. Only for a project you can restore.": "不询问。无需确认即可修改文件并运行任何命令。仅用于可以恢复的项目。",
 };

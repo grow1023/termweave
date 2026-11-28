@@ -94,7 +94,7 @@ import { BotRuntime } from "./bots/runtime.ts";
 import { BotJournal } from "./bots/session/journal.ts";
 import { BotSessionHost } from "./bots/session/session.ts";
 import { claudeSessionOfProcesses } from "./claude-store.ts";
-import type { BotChatStatus, JournalRow } from "../shared/bots/chat.ts";
+import { cliPermissionMode, type BotChatStatus, type JournalRow } from "../shared/bots/chat.ts";
 import { handleBotCliRequest, handleBotsRequest } from "./bots/api.ts";
 
 const MAX_REPLAY_BYTES = 256 * 1024;
@@ -1024,12 +1024,13 @@ export function createServer(
       const created = await workspaceCreate({ cwd, label });
       return { workspaceId: created.workspace.workspace_id, paneId: created.root_pane.pane_id };
     },
-    startAgent: async (kind, paneId, cwd, resume, model, effort) => {
+    startAgent: async (kind, paneId, cwd, resume, model, effort, permissionMode) => {
       const trust = await trustFolder(kind, cwd);
       if (trust === "locked" || trust === "unreadable") console.warn(`bots: could not mark ${cwd} trusted for ${kind} (${trust})`);
       // herdr appends `args` to the agent's command: a bot back from a session continues its conversation
       // `--model` holds for this run only; the model name was checked against BOT_MODEL at the route
-      const args = [...(resume ? ["--resume", resume] : []), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
+      const permission = cliPermissionMode(permissionMode);
+      const args = [...(resume ? ["--resume", resume] : []), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...(permission ? ["--permission-mode", permission] : [])];
       await startAgentInPane(kind, paneId, null, args.length > 0 ? args : undefined);
     },
     submit: (paneId, text) => serialize(paneId, () => submitText(paneId, text, text, (options.submitNow ?? performance.now.bind(performance))())),

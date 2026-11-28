@@ -120,7 +120,11 @@ export async function handleBotsRequest(request: Request, pathname: string, runt
     return answer(async () => {
       // the switch first: a refused switch changes nothing else
       if (to !== null) await runtime.switchRuntime(botId, to);
-      const modelChange = input.model !== undefined || input.effort !== undefined;
+      const before = store.bot(botId);
+      const session = (to ?? before?.runtime) === "session";
+      if (input.permissionMode === "bypass" && (session || before?.agent !== "claude")) throw new BotError("invalid_permission_mode", "bypass is for a Claude bot that runs in a terminal");
+      // a terminal bot takes its permission mode as it does its model: its terminal starts again on the same conversation
+      const modelChange = input.model !== undefined || input.effort !== undefined || (!session && isPermissionMode(input.permissionMode) && input.permissionMode !== (before?.permissionMode ?? "own"));
       // refused before anything is stored: a terminal bot in the middle of a turn keeps its model
       if (modelChange) runtime.assertModelChange(botId);
       const updated = runtime.updateBot(botId, {
