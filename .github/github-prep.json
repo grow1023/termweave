@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "78179985d011fd2ad3c84d07bac943c7d2033e1e",
-  "reviewedHead": "210ef5d56f533ba4fe3adb44f909b08ef7d38636",
+  "baselineCommit": "210ef5d56f533ba4fe3adb44f909b08ef7d38636",
+  "reviewedHead": "e4c993530e60106c88567a17f40f66afcf51c02a",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,19 +75,21 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "78179985d011fd2ad3c84d07bac943c7d2033e1e",
+    "since": "210ef5d56f533ba4fe3adb44f909b08ef7d38636",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
-      "server/voice.test.ts",
+      "server/companion.test.ts",
+      "server/companion.ts",
       "server/voice.ts",
       "shared/product.ts",
-      "shared/voice.ts",
-      "src/components/CompanionVoice.tsx"
+      "src/components/Companion.css",
+      "src/components/Companion.tsx",
+      "src/orca/chat/session/SessionChat.tsx"
     ],
-    "summary": "Automated review for v0.3.72 by tools/public-release/auto_release.sh. 9 file(s) changed since 78179985d011. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(companion): answers read aloud by Fish Audio when its key is set"
+    "summary": "Automated review for v0.3.73 by tools/public-release/auto_release.sh. 11 file(s) changed since 210ef5d56f53. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(companion): a Korean voice, and the model picker in the composer with models before the first question"
   },
   "readiness": {
     "verified": [
