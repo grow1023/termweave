@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { BOT_EFFORTS, isBotEffort, type BotChatStatus, type BotEffort, type BotModelOption, type JournalDirection, type JournalRow, type PromptAnswer } from "../shared/bots/chat.ts";
+import { BOT_EFFORTS, CLAUDE_MODEL_ALIASES, isBotEffort, newestModelsOnly, type BotChatStatus, type BotEffort, type BotModelOption, type JournalDirection, type JournalRow, type PromptAnswer } from "../shared/bots/chat.ts";
 import type { Bot } from "../shared/bots/types.ts";
 import { COMPANION_PREFIX, COMPANION_STATUS_ASK, isCompanionId, maskSecrets, withCompanionContext, type CompanionNotice, type CompanionView } from "../shared/companion.ts";
 import type { ConversationTurn } from "../shared/protocol.ts";
@@ -205,10 +205,11 @@ export class Companions {
     return bot;
   }
 
-  /** The models the owner's account can use, as a live session lists them; empty before the first one. */
+  /** The models the owner's account can use, as a live session lists them. */
   async models(id: string): Promise<{ models: BotModelOption[] }> {
     this.mustCompanion(id);
-    return { models: await this.host.models(id) ?? [] };
+    // before any session ran there is no list from Claude: its aliases, as a bot's picker shows
+    return { models: newestModelsOnly(await this.host.models(id) ?? [...CLAUDE_MODEL_ALIASES]) };
   }
 
   /** The owner picks this companion's model or reasoning effort: a live session takes it from its next turn. */

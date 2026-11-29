@@ -350,13 +350,6 @@ export function Companion({ paneId, connected, focusTerminal }: {
               {/* which terminal "this" means: it follows the terminal in view */}
               <span className="companion-viewing" data-companion-viewing={view?.pane.pane_id ?? ""}>{view ? t("Viewing: {terminal}", { terminal: paneName }) : t("Loading…")}</span>
             </div>
-            {/* the same picker a bot's chat has: the companion's own model and reasoning effort */}
-            {view && (
-              <OrcaRoot className="companion-model">
-                <BotModelPicker readOnly={false} bot={{ id: view.id, name: view.name, agent: "claude", home: "", repo: view.project, paused: false, paneId: null, runtime: "session", createdAt: "", model: view.model, effort: view.effort }}
-                  onChanged={(bot) => setView((current) => current && current.id === bot.id ? { ...current, model: bot.model ?? null, effort: bot.effort ?? null } : current)} />
-              </OrcaRoot>
-            )}
             <button type="button" className="companion-close" aria-label={t("Close")} onClick={fold}><X aria-hidden="true" /></button>
           </header>
           <div className="companion-tools">
@@ -386,7 +379,13 @@ export function Companion({ paneId, connected, focusTerminal }: {
             {view && (
               <OrcaRoot className="companion-chat-root">
                 <SessionChat key={view.id} botId={view.id} readOnly={false} connected={connected}
-                  emptyText={t("Ask what this terminal is doing, or anything about this project.")} />
+                  emptyText={t("Ask what this terminal is doing, or anything about this project.")}
+                  // in the composer, as in a bot's chat: the companion's own model and reasoning effort, and what the session runs on now
+                  modelControl={(running) => (
+                    <BotModelPicker readOnly={false} running={running}
+                      bot={{ id: view.id, name: view.name, agent: "claude", home: "", repo: view.project, paused: false, paneId: null, runtime: "session", createdAt: "", model: view.model, effort: view.effort }}
+                      onChanged={(bot) => setView((current) => current && current.id === bot.id ? { ...current, model: bot.model ?? null, effort: bot.effort ?? null } : current)} />
+                  )} />
               </OrcaRoot>
             )}
           </div>

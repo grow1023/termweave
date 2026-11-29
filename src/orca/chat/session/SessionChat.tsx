@@ -11,6 +11,7 @@ import { BotAvatar } from "../../bots/BotAvatar.tsx";
 import { useChatScrollBinding } from "../adapter/use-conversation-feed.ts";
 import { BotModelPicker, useChatBotParts, type RenderApproval } from "../bot/index.ts";
 import { OrcaComposer } from "../composer/index.ts";
+import type { ModelControl } from "../composer/OrcaComposer.tsx";
 import { ChatImages, ChatMarkdown } from "../markdown/index.ts";
 import { ApprovalCard } from "../prompts/index.ts";
 import { ChatRoot, ChatSlotsContext, type ChatFeed, type ChatSlots, type ChatTurnState } from "../shared/index.ts";
@@ -34,6 +35,8 @@ export interface SessionChatProps {
   emptyText?: string;
   /** replaces the root's "fill the positioned parent" classes */
   className?: string;
+  /** the model picker of a chat that is not a bot's (the companion); it sits in the composer where a bot's does */
+  modelControl?: ModelControl;
 }
 
 /**
@@ -99,7 +102,7 @@ function StatusLines({ connected, status, hold, stopError }: { connected: boolea
 }
 
 /** Fills its parent (`absolute inset-0` inside a positioned box, as OrcaChat does). */
-export function SessionChat({ botId, readOnly, connected, emptyText, className }: SessionChatProps) {
+export function SessionChat({ botId, readOnly, connected, emptyText, className, modelControl }: SessionChatProps) {
   const t = useT();
   const { settings } = useSettings();
   const scroll = useChatScrollBinding();
@@ -145,7 +148,7 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className }
               {/* drafts are kept per bot: the composer keys them by this id */}
               <OrcaComposer paneId={`bot:${botId}`} connected={connected} agent="claude" agentStatus={agentStatus}
                 attach={false} completions={false}
-                modelControl={bot.context ? (running) => <BotModelPicker bot={bot.context!.bot} readOnly={readOnly} running={running} /> : undefined} onSend={onSend} onAbort={session.stop} onUploadImage={onUploadImage} />
+                modelControl={bot.context ? (running) => <BotModelPicker bot={bot.context!.bot} readOnly={readOnly} running={running} /> : modelControl} onSend={onSend} onAbort={session.stop} onUploadImage={onUploadImage} />
             </div>
           )}
         </div>

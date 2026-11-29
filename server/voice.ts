@@ -84,9 +84,9 @@ function writeJsonPrivate(path: string, value: unknown): void {
   renameSync(temporary, path);
 }
 
-/** Fish Audio's free speech model, and one of its official voices (the default agent-alien uses) */
+/** Fish Audio's free speech model, and a public Korean voice from agent-alien's list (the owner speaks Korean) */
 const SPEAK_MODEL = "s2.1-pro-free";
-const SPEAK_VOICE = "933563129e564b19a115bedd57b7406a";
+const SPEAK_VOICE = "4e118bfbb83e401c84699c09b5f08257";
 /** one spoken sentence; the companion's answers are short */
 const SPEAK_MAX_CHARS = 600;
 

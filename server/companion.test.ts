@@ -103,6 +103,7 @@ test("routes: the owner picks the companion's model and reasoning effort, and th
   expect(await (await call("POST", "/api/companion/view", { pane_id: "w1:p1" }))!.json()).toMatchObject({ model: "opus", effort: "high" });
   // back to the defaults, one at a time
   expect(await (await call("PATCH", `/api/bots/${view.id}`, { effort: null }))!.json()).toMatchObject({ model: "opus", effort: null });
-  // no session ran yet, so there is no list to show: the picker still offers the default
-  expect(await (await call("GET", `/api/bots/${view.id}/models`))!.json()).toEqual({ models: [] });
+  // no session ran yet: Claude Code's aliases, so the owner can pick before the first question
+  const listed = await (await call("GET", `/api/bots/${view.id}/models`))!.json() as { models: Array<{ value: string }> };
+  expect(listed.models.map((model) => model.value)).toEqual(expect.arrayContaining(["opus", "sonnet", "haiku"]));
 });
