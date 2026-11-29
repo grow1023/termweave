@@ -16,6 +16,8 @@ export interface VoiceStatus {
   base_url: string;
   transcribe_model: string;
   polish_model: string;
+  /** the server can read text aloud (POST /api/voice/speak): a Fish Audio key is set */
+  speech: boolean;
 }
 
 /**

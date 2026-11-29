@@ -84,6 +84,12 @@ function writeJsonPrivate(path: string, value: unknown): void {
   renameSync(temporary, path);
 }
 
+/** Fish Audio's free speech model, and one of its official voices (the default agent-alien uses) */
+const SPEAK_MODEL = "s2.1-pro-free";
+const SPEAK_VOICE = "933563129e564b19a115bedd57b7406a";
+/** one spoken sentence; the companion's answers are short */
+const SPEAK_MAX_CHARS = 600;
+
 /** true for Fish Audio's API host, whose speech-to-text is not OpenAI-compatible */
 export function isFishAudio(base: string): boolean {
   try { return new URL(base).hostname === "api.fish.audio"; } catch { return false; }
@@ -263,7 +269,29 @@ export class VoiceService {
       base_url: current.base,
       transcribe_model: current.transcribeModel,
       polish_model: current.polishModel,
+      speech: current.key !== null && isFishAudio(current.base),
     };
+  }
+
+  /**
+   * One sentence read aloud by Fish Audio, as mp3 (the request agent-alien sends: POST /v1/tts, the
+   * model in a header). Only a Fish Audio key can do it; the browser's own voice reads otherwise.
+   */
+  async speak(sentence: string, signal: AbortSignal): Promise<Response> {
+    const { key, base } = this.settings(this.read());
+    if (!key || !isFishAudio(base)) throw new VoiceError("voice_not_configured", 409, "Set a Fish Audio key to read answers with its voice");
+    let response: Response;
+    try {
+      response = await this.fetch(`${new URL(base).origin}/v1/tts`, {
+        method: "POST", signal,
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", model: SPEAK_MODEL },
+        body: JSON.stringify({ text: sentence, reference_id: SPEAK_VOICE, format: "mp3", normalize: true, latency: "normal" }),
+      });
+    } catch (error) {
+      throw new VoiceError("provider_error", 502, scrub(`Could not reach the provider: ${errorMessage(error)}`, key));
+    }
+    if (!response.ok) throw await providerFailure(response, key);
+    return new Response(response.body, { status: 200, headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
   }
 
   /** `change` is a VoiceConfigUpdate off the wire, checked here; a missing field stays, null removes it. */
@@ -408,6 +436,18 @@ export async function handleVoiceRequest(request: Request, pathname: string, ser
       catch { throw invalid("Send the recording as multipart/form-data"); }
       const stream = await service.transcribe(parseClip(form), request.signal);
       return new Response(stream, { status: 200, headers: { "content-type": "application/x-ndjson; charset=utf-8", ...noStore } });
+    } catch (error) {
+      return voiceError(error);
+    }
+  }
+  if (pathname === "/api/voice/speak") {
+    if (request.method !== "POST") return jsonResponse({ error: { code: "method_not_allowed", message: "Use POST /api/voice/speak" } }, 405, { allow: "POST" });
+    try {
+      let body: unknown;
+      try { body = await request.json(); } catch { throw invalid("Send a JSON object"); }
+      const sentence = text(record(body)["text"]);
+      if (!sentence || sentence.length > SPEAK_MAX_CHARS) throw invalid(`text is 1 to ${SPEAK_MAX_CHARS} characters`);
+      return await service.speak(sentence, request.signal);
     } catch (error) {
       return voiceError(error);
     }

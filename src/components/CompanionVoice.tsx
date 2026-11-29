@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { spokenSentences } from "../lib/companionVoice.ts";
 import { useT } from "../lib/i18n.ts";
 import { useSettings } from "../lib/settings.ts";
-import { speechLang, useVoiceInput } from "../lib/voice.ts";
+import { fetchVoiceStatus } from "../lib/api.ts";
+import { speechLang, useVoiceInput, VOICE_CONFIG_EVENT } from "../lib/voice.ts";
 
 const SPEAK_KEY = "termweave:companion-speak";
 const ANSWER_WAIT_MS = 180_000;
@@ -49,6 +50,15 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
   const saying = useRef<{ sentences: string[]; heard: number; done: boolean } | null>(null);
   /** what the owner heard of an answer they cut short, for the next spoken message */
   const cutShort = useRef<string | null>(null);
+  /** the server's voice (Fish Audio) when it has one: its sentences play one after another through this */
+  const player = useRef<HTMLAudioElement | null>(null);
+  const serverVoice = useRef(false);
+  useEffect(() => {
+    const load = (): void => { void fetchVoiceStatus().then((status) => { serverVoice.current = status.speech === true; }, () => { serverVoice.current = false; }); };
+    load();
+    window.addEventListener(VOICE_CONFIG_EVENT, load);
+    return () => window.removeEventListener(VOICE_CONFIG_EVENT, load);
+  }, []);
   const hush = useCallback((): void => {
     run.current += 1;
     const now = saying.current;
@@ -56,14 +66,38 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
     if (now && (!now.done || now.heard < now.sentences.length)) cutShort.current = now.sentences.slice(0, now.heard).join(" ");
     saying.current = null;
     try { window.speechSynthesis?.cancel(); } catch { /* nothing was speaking */ }
+    player.current?.pause();
+    player.current = null;
   }, []);
   useEffect(() => hush, [hush]);
 
   /** Reads the answer to the question just sent, sentence by sentence as it is written, not after it ends. */
   const readAnswer = useCallback(async (id: string, before: string | undefined): Promise<void> => {
     const mine = ++run.current;
-    if (typeof SpeechSynthesisUtterance === "undefined" || !window.speechSynthesis) return;
+    const useServer = serverVoice.current;
+    if (!useServer && (typeof SpeechSynthesisUtterance === "undefined" || !window.speechSynthesis)) return;
     const state = { sentences: [] as string[], heard: 0, done: false };
+    // the server's voice: each sentence is fetched at once and played after the one before it
+    let line: Promise<void> = Promise.resolve();
+    const sayWithServer = (sentence: string): void => {
+      const clip = fetch("/api/voice/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: sentence }) })
+        .then(async (response) => response.ok ? URL.createObjectURL(await response.blob()) : null).catch(() => null);
+      line = line.then(async () => {
+        const url = await clip;
+        if (mine !== run.current) { if (url) URL.revokeObjectURL(url); return; }
+        // the provider refused or is unreachable: this sentence is not read, the text is on screen
+        if (url === null) return;
+        await new Promise<void>((resolve) => {
+          const audio = new Audio(url);
+          player.current = audio;
+          const end = (heard: boolean): void => { URL.revokeObjectURL(url); if (heard && saying.current === state) state.heard += 1; resolve(); };
+          audio.onended = () => end(true);
+          audio.onerror = () => end(false);
+          audio.onpause = () => { if (!audio.ended) end(false); };
+          void audio.play().catch(() => end(false));
+        });
+      });
+    };
     saying.current = state;
     const end = Date.now() + ANSWER_WAIT_MS;
     while (Date.now() < end && mine === run.current) {
@@ -75,6 +109,7 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
       const running = rows.some((row) => row.body.kind === "turn" && row.body.state === "running");
       const sentences = spokenSentences(text, !running);
       for (const sentence of sentences.slice(state.sentences.length)) {
+        if (useServer) { sayWithServer(sentence); continue; }
         const utterance = new SpeechSynthesisUtterance(sentence);
         utterance.lang = speechLang(latest.current.language);
         utterance.onend = () => { if (saying.current === state) state.heard += 1; };

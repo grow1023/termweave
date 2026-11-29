@@ -83,7 +83,7 @@ describe("voice config", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
-      configured: false, source: null, base_url: "https://api.openai.com/v1", transcribe_model: "gpt-transcribe", polish_model: "gpt-6-luna",
+      configured: false, source: null, base_url: "https://api.openai.com/v1", transcribe_model: "gpt-transcribe", polish_model: "gpt-6-luna", speech: false,
     } satisfies VoiceStatus);
   });
 
@@ -244,6 +244,28 @@ describe("voice transcribe", () => {
     expect((form.get("audio") as File).name).toBe("audio.webm");
     expect(form.get("language")).toBe("ko");
     expect(form.get("file")).toBeNull();
+  });
+
+  it("reads a sentence aloud with a Fish Audio key, and refuses without one", async () => {
+    handler = () => new Response(new Uint8Array([0x49, 0x44, 0x33]), { headers: { "content-type": "audio/mpeg" } });
+    const speak = (voice: VoiceService, body: unknown) => call(voice, "/api/voice/speak", { method: "POST", body: JSON.stringify(body) });
+    const openai = service({ HERDR_WEB_OPENAI_API_KEY: KEY });
+    expect((await call(openai, "/api/voice")).json()).resolves.toMatchObject({ speech: false });
+    expect((await speak(openai, { text: "안녕하세요." })).status).toBe(409);
+    expect(requests).toHaveLength(0);
+    const fish = service({ HERDR_WEB_OPENAI_API_KEY: KEY, HERDR_WEB_OPENAI_BASE_URL: "https://api.fish.audio/v1" });
+    expect((await call(fish, "/api/voice")).json()).resolves.toMatchObject({ speech: true });
+    expect((await speak(fish, { text: "" })).status).toBe(400);
+    expect((await speak(fish, { text: "가".repeat(601) })).status).toBe(400);
+    const answer = await speak(fish, { text: "테스트는 약속을 확인합니다." });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-type")).toBe("audio/mpeg");
+    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(new Uint8Array([0x49, 0x44, 0x33]));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url).toBe("https://api.fish.audio/v1/tts");
+    const headers = new Headers(requests[0]!.init.headers);
+    expect([headers.get("authorization"), headers.get("model")]).toEqual([`Bearer ${KEY}`, "s2.1-pro-free"]);
+    expect(JSON.parse(String(requests[0]!.init.body))).toMatchObject({ text: "테스트는 약속을 확인합니다.", format: "mp3" });
   });
 
   it("adds the polished text when asked", async () => {
