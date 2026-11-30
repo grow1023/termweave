@@ -365,24 +365,6 @@ describe("providers", () => {
     const [usage] = (await new UsageService(context(), only("grok")).report()).providers;
     expect(usage).toMatchObject({ problem: null, windows: [] });
   });
-
-  it("reads Antigravity's buckets from its go-keyring item, falling back to the second host", async () => {
-    const item = { token: { access_token: "ya29", expiry: new Date(NOW + HOUR).toISOString() } };
-    keychain.set("gemini|antigravity", { status: "found", value: `go-keyring-base64:${Buffer.from(JSON.stringify(item)).toString("base64")}` });
-    replies.set("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", { status: 503 });
-    replies.set("https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", { body: { response: { groups: [{ buckets: [
-      { bucketId: "gemini-5h", remainingFraction: 0.75, resetTime: "2026-09-29T16:00:00Z" },
-      { bucketId: "3p-weekly", resetTime: "2026-10-04T00:00:00Z" },
-      { bucketId: "3p-5h", remainingFraction: 0, resetTime: "2026-09-29T15:00:00Z" },
-      { bucketId: "unknown", remainingFraction: 0.5 },
-    ] }] } } });
-    const [usage] = (await new UsageService(context("darwin"), only("antigravity")).report()).providers;
-    // a bucket without a fraction is left out, never shown as exhausted
-    expect(usage!.windows).toEqual([
-      { kind: "session", scope: null, used_percent: 25, resets_at: "2026-09-29T16:00:00.000Z" },
-      { kind: "session", scope: "Other models", used_percent: 100, resets_at: "2026-09-29T15:00:00.000Z" },
-    ]);
-  });
 });
 
 describe("the service", () => {

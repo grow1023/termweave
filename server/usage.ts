@@ -581,55 +581,7 @@ const grok: UsageProvider = {
   },
 };
 
-// ---- Antigravity (Google's Gemini and third-party model quota): keychain `gemini` / `antigravity` ----
-
-function antigravitySignIn(value: string): SignIn | null {
-  const encoded = value.startsWith("go-keyring-base64:") ? Buffer.from(value.slice("go-keyring-base64:".length), "base64").toString("utf8") : value;
-  const token = record(record(parseJson(encoded))["token"]);
-  const access = text(token["access_token"]);
-  return access ? { token: access, expiresAt: epochMs(token["expiry"]) } : null;
-}
-
-const ANTIGRAVITY_BUCKETS: Record<string, { kind: UsageWindow["kind"]; scope: string | null }> = {
-  "gemini-5h": { kind: "session", scope: null },
-  "gemini-weekly": { kind: "week", scope: null },
-  "3p-5h": { kind: "session", scope: "Other models" },
-  "3p-weekly": { kind: "week", scope: "Other models" },
-};
-
-const antigravity: UsageProvider = {
-  id: "antigravity",
-  signIns: async (ctx) => keychainFound(await fromKeychain(ctx, "gemini", ["antigravity"], antigravitySignIn), "keychain"),
-  async read(ctx, signIn) {
-    const init: RequestInit = {
-      method: "POST",
-      headers: { authorization: `Bearer ${signIn.token}`, accept: "application/json", "content-type": "application/json", "user-agent": "antigravity" },
-      body: "{}",
-    };
-    let body: Json;
-    try {
-      body = await requestJson(ctx, "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", init);
-    } catch (error) {
-      if (error instanceof UsageHttpError && (error.status === 401 || error.status === 403 || error.status === 429)) throw error;
-      body = await requestJson(ctx, "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", init);
-    }
-    const groups = body["groups"] ?? record(body["response"])["groups"];
-    const windows: UsageWindow[] = [];
-    for (const group of Array.isArray(groups) ? groups : []) {
-      const buckets = record(group)["buckets"];
-      for (const bucket of Array.isArray(buckets) ? buckets : []) {
-        const value = record(bucket);
-        const shape = ANTIGRAVITY_BUCKETS[text(value["bucketId"]) ?? ""];
-        const remaining = number(value["remainingFraction"]);
-        // no fraction is left out, as OpenUsage does, rather than shown as 0% or 100% used
-        if (shape && remaining !== null) windows.push({ ...shape, used_percent: percent((1 - remaining) * 100), resets_at: isoTime(value["resetTime"]) });
-      }
-    }
-    return { plan: null, windows };
-  },
-};
-
-export const USAGE_PROVIDERS: readonly UsageProvider[] = [claude, codex, cursor, copilot, grok, antigravity];
+export const USAGE_PROVIDERS: readonly UsageProvider[] = [claude, codex, cursor, copilot, grok];
 
 /** Keychain services whose read hung (an access prompt nobody answered): not asked again. */
 const promptedServices = new Set<string>();

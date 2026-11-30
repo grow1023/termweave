@@ -23,7 +23,7 @@ const REPORT: UsageReport = {
     { id: "cursor", key: "cursor:c1", account: null, plan: "pro", problem: null, checked_at: "2026-09-29T12:00:00Z", windows: [{ kind: "month", scope: null, used_percent: 20, resets_at: at(300) }] },
     { id: "copilot", key: "copilot:me", account: "me", plan: "free", problem: null, checked_at: "2026-09-29T12:00:00Z", windows: [{ kind: "month", scope: "Chat", used_percent: 0, resets_at: at(34) }] },
     { id: "grok", key: "grok:g1", account: null, plan: null, problem: "rate_limited", checked_at: "2026-09-29T11:40:00Z", windows: [{ kind: "week", scope: null, used_percent: 0, resets_at: null }] },
-    { id: "antigravity", key: "antigravity@keychain", account: null, plan: null, problem: "expired", checked_at: null, windows: [] },
+    { id: "copilot", key: "copilot:work", account: "me@work.example", plan: null, problem: "expired", checked_at: null, windows: [] },
   ],
 };
 
@@ -64,7 +64,7 @@ export async function checkUsageMeters(browser: Browser, origin: string): Promis
     // each value names what it counts ("91% used"): a bare "91%" meant used or left depending on a
     // setting the listener may not remember; the chips show one "used" word for the whole strip
     assert.equal(await strip.getAttribute("aria-label"),
-      "Subscription usage: Codex · me@work.example 91% used, Claude · me@example.com 63% used, Codex · me@example.com 30% used, Cursor 20% used, Copilot · me 0% used, Grok 0% used, Antigravity —");
+      "Subscription usage: Codex · me@work.example 91% used, Claude · me@example.com 63% used, Codex · me@example.com 30% used, Cursor 20% used, Copilot · me 0% used, Grok 0% used, Copilot · me@work.example —");
     assert.equal(await strip.locator(".usage-strip-unit").textContent(), "used");
     assert.equal(await page.locator(".usage-chip").first().evaluate((chip) => chip.classList.contains("is-high")), true);
     assert.equal(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "the chips and the unit word fit beside Settings");
@@ -99,7 +99,7 @@ export async function checkUsageMeters(browser: Browser, origin: string): Promis
     await page.getByRole("button", { name: "Move Cursor up", exact: true }).click();
     await page.keyboard.press("Escape");
     assert.equal(await strip.getAttribute("aria-label"),
-      "Subscription usage: Claude · me@example.com 37% left, Cursor 80% left, Codex · me@example.com 70% left, Copilot · me 100% left, Grok 100% left, Antigravity —");
+      "Subscription usage: Claude · me@example.com 37% left, Cursor 80% left, Codex · me@example.com 70% left, Copilot · me 100% left, Grok 100% left, Copilot · me@work.example —");
     assert.deepEqual(await page.locator(".usage-chip-value").allTextContents(), ["37%", "80%", "70%"]);
     assert.equal(await strip.locator(".usage-strip-unit").textContent(), "left");
     await strip.click();
@@ -184,9 +184,9 @@ export async function checkUsageMeters(browser: Browser, origin: string): Promis
     // a slowed-down or signed-out account says so in its row, as the footer chip dims: not only once opened
     assert.equal(await panel.locator(".usage-panel-row.has-problem").count(), 2);
     assert.deepEqual(await panel.locator(".usage-panel-problem").allTextContents(),
-      ["Grok asked to slow down. These are the last numbers.", "Sign-in expired. Open Antigravity to renew it."]);
+      ["Grok asked to slow down. These are the last numbers.", "Sign-in expired. Open Copilot to renew it."]);
     assert.equal(await panel.locator(".usage-panel-problem.is-problem").count(), 1, "only the expired sign-in reads as an error");
-    assert.equal(await panel.getByRole("button", { name: /Grok asked to slow down.*Sign-in expired\. Open Antigravity/ }).count(), 1, "the reasons are in the rows' accessible name");
+    assert.equal(await panel.getByRole("button", { name: /Grok asked to slow down.*Sign-in expired\. Open Copilot/ }).count(), 1, "the reasons are in the rows' accessible name");
     assert.equal(await panel.locator(".usage-panel-row.has-problem .usage-panel-value").first().evaluate((el) => Number(getComputedStyle(el).opacity) < 1), true, "old numbers dim");
 
     const toggle = panel.locator(".usage-panel-rows");
