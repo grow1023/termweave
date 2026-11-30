@@ -8,13 +8,17 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   VOICE_DEFAULTS, VOICE_FORM, VOICE_KEYWORD_MAX_CHARS, VOICE_KEYWORDS_MAX, VOICE_MAX_AUDIO_BYTES,
-  type VoiceErrorCode, type VoiceEvent, type VoiceMode, type VoiceStatus,
+  type VoiceErrorCode, type VoiceEvent, type VoiceLiveSession, type VoiceMode, type VoiceStatus,
 } from "../shared/voice.ts";
 import { errorResponse, isJsonObject, jsonResponse, errorMessage } from "./http.ts";
 
 const ENV_KEY = "HERDR_WEB_OPENAI_API_KEY";
 const ENV_BASE_URL = "HERDR_WEB_OPENAI_BASE_URL";
-const FIELDS = ["api_key", "base_url", "transcribe_model", "polish_model"] as const;
+const ENV_GEMINI_BASE_URL = "HERDR_WEB_GEMINI_BASE_URL";
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
+/** the native-audio model of Google's Live API docs (2026-11) */
+const GEMINI_LIVE_MODEL = "models/gemini-3.8-live";
+const FIELDS = ["api_key", "base_url", "transcribe_model", "polish_model", "gemini_api_key"] as const;
 type Field = typeof FIELDS[number];
 type VoiceFile = Partial<Record<Field, string>>;
 
@@ -270,6 +274,30 @@ export class VoiceService {
       transcribe_model: current.transcribeModel,
       polish_model: current.polishModel,
       speech: current.key !== null && isFishAudio(current.base),
+      live: file.gemini_api_key !== undefined,
+    };
+  }
+
+  /**
+   * A one-use token for one live conversation (Google's ephemeral tokens: POST /v1beta/auth_tokens).
+   * The browser connects with it, so the key stays here and the audio does not pass through this server.
+   */
+  async live(signal: AbortSignal): Promise<{ url: string; model: string }> {
+    const key = this.read().gemini_api_key;
+    if (!key) throw new VoiceError("voice_not_configured", 409, "Set a Gemini API key for the live conversation");
+    const base = (text(this.env[ENV_GEMINI_BASE_URL]) ?? GEMINI_BASE_URL).replace(/\/+$/, "");
+    let response: Response;
+    try {
+      response = await this.fetch(`${base}/v1beta/auth_tokens`, { method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" }, body: JSON.stringify({ uses: 1 }), signal });
+    } catch (error) {
+      throw new VoiceError("provider_error", 502, scrub(`Gemini could not be reached: ${errorMessage(error)}`, key));
+    }
+    if (!response.ok) throw await providerFailure(response, key);
+    const token = text(record(await response.json().catch(() => null))["name"]);
+    if (!token) throw new VoiceError("provider_error", 502, "Gemini gave no token");
+    return {
+      url: `${base.replace(/^http/, "ws")}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`,
+      model: GEMINI_LIVE_MODEL,
     };
   }
 
@@ -312,7 +340,7 @@ export class VoiceService {
       if (field === "api_key" && text(this.env[ENV_KEY])) throw new VoiceError("key_from_env", 409, `${ENV_KEY} sets the key on the server`);
       if (value === null) { delete next[field]; continue; }
       if (typeof value !== "string" || !value.trim() || value.length > 2000) throw invalid(`${field} must be a non-empty string or null`);
-      if (field === "api_key" && /\s/.test(value.trim())) throw invalid("api_key must not contain spaces");
+      if (field.endsWith("api_key") && /\s/.test(value.trim())) throw invalid(`${field} must not contain spaces`);
       next[field] = field === "base_url" ? baseUrlOf(value) : value.trim();
     }
     writeJsonPrivate(this.path, next);
@@ -409,6 +437,34 @@ export class VoiceService {
 function voiceError(error: unknown): Response {
   if (error instanceof VoiceError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
   return errorResponse(error);
+}
+
+/**
+ * What the live voice is told. It only talks: it has one tool, which hands a question to the companion
+ * (Claude), and every action still goes through Claude and its approval card.
+ */
+const LIVE_PROMPT = [
+  "You are the voice of the owner's project companion in TermWeave, a tutor who sits beside them while they work in terminals. You talk with the owner in real time. Speak the owner's language (Korean unless they speak another), in a calm and friendly tone, one to three short sentences at a time, the conclusion first, with no lists and no code read out symbol by symbol. Teach one idea, then ask one short question.",
+  "Below is what the owner's terminals showed when this conversation started. Use it to answer at once when it is enough. You cannot read files, look at newer terminal output, or do anything in a terminal. When a question needs any of that, or when you are not sure, say in a few words that you will check, and call ask_claude with one complete question that stands on its own. When its answer arrives, tell the owner what it says in your own short spoken words, and do not add facts to it.",
+  "Never say that something was run, changed or approved. A spoken 'approve' or 'yes' approves nothing: when ask_claude reports a waiting card, tell the owner to press Allow or Deny on the card on screen.",
+  "Speech recognition mishears names of files, commands and terms: prefer the spelling that appears in the terminal text.",
+].join("\n\n");
+
+/** POST /api/voice/live { companion_id }: a token for one live conversation and its instruction, with the companion's context in it. */
+export async function handleVoiceLive(request: Request, service: VoiceService, context: (companionId: string) => Promise<string>): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: { code: "method_not_allowed", message: "Use POST /api/voice/live" } }, 405, { allow: "POST" });
+  try {
+    let body: unknown;
+    try { body = await request.json(); } catch { throw invalid("Send a JSON object"); }
+    const id = text(record(body)["companion_id"]);
+    if (!id || id.length > 40) throw invalid("companion_id is required");
+    let terminals: string;
+    try { terminals = await context(id); } catch { throw invalid("no such companion"); }
+    const session: VoiceLiveSession = { ...await service.live(request.signal), instruction: `${LIVE_PROMPT}\n\n${terminals}` };
+    return jsonResponse(session, 200, { "cache-control": "no-store" });
+  } catch (error) {
+    return voiceError(error);
+  }
 }
 
 export async function handleVoiceRequest(request: Request, pathname: string, service: VoiceService): Promise<Response> {

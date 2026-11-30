@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VOICE_MAX_AUDIO_BYTES, type VoiceEvent, type VoiceStatus } from "../shared/voice.ts";
-import { handleVoiceRequest, VoiceService } from "./voice.ts";
+import { handleVoiceLive, handleVoiceRequest, VoiceService } from "./voice.ts";
 
 const KEY = "sk-test-0123456789abcdef";
 
@@ -83,7 +83,7 @@ describe("voice config", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
-      configured: false, source: null, base_url: "https://api.openai.com/v1", transcribe_model: "gpt-transcribe", polish_model: "gpt-6-luna", speech: false,
+      configured: false, source: null, base_url: "https://api.openai.com/v1", transcribe_model: "gpt-transcribe", polish_model: "gpt-6-luna", speech: false, live: false,
     } satisfies VoiceStatus);
   });
 
@@ -330,5 +330,49 @@ describe("voice transcribe", () => {
       { type: "delta", text: "안녕" },
       { type: "error", code: "provider_error", message: "server_error" },
     ]);
+  });
+});
+
+describe("live conversation", () => {
+  const GEMINI = "AIza-test-0123456789";
+  const live = (voice: VoiceService, body: unknown = { companion_id: "companion-0a1b2c3d" }, context = async () => "TERMINALS") =>
+    handleVoiceLive(new Request("http://localhost/api/voice/live", { method: "POST", body: JSON.stringify(body) }), voice, context);
+
+  it("refuses without a Gemini key, and asks no one", async () => {
+    const response = await live(service());
+    expect(response.status).toBe(409);
+    expect(requests).toEqual([]);
+  });
+
+  it("saves the key without returning it, and trades it for a one-use token the browser connects with", async () => {
+    const voice = service();
+    const saved = await put(voice, { gemini_api_key: GEMINI });
+    expect(await saved.text()).not.toContain(GEMINI);
+    expect(((await (await call(voice, "/api/voice")).json()) as VoiceStatus).live).toBe(true);
+    handler = () => Response.json({ name: "auth_tokens/one use" });
+    const response = await live(voice);
+    const raw = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(raw).not.toContain(GEMINI);
+    const session = JSON.parse(raw) as { url: string; model: string; instruction: string };
+    expect(session.url).toBe("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens%2Fone%20use");
+    expect(session.model).toBe("models/gemini-3.8-live");
+    expect(session.instruction).toContain("TERMINALS");
+    expect(session.instruction).toContain("ask_claude");
+    expect(requests[0]?.url).toBe("https://generativelanguage.googleapis.com/v1beta/auth_tokens");
+    expect(new Headers(requests[0]?.init.headers).get("x-goog-api-key")).toBe(GEMINI);
+    // the OpenAI key's server never sees the Gemini key
+    expect(requests.length).toBe(1);
+  });
+
+  it("hides the key in a provider's refusal, and refuses an unknown companion", async () => {
+    const voice = service();
+    await put(voice, { gemini_api_key: GEMINI });
+    handler = () => Response.json({ error: { message: `API key ${GEMINI} is not valid` } }, { status: 403 });
+    const refused = await live(voice);
+    expect(refused.status).toBe(502);
+    expect(await refused.text()).not.toContain(GEMINI);
+    expect((await live(voice, undefined, async () => { throw new Error("no such companion"); })).status).toBe(400);
   });
 });

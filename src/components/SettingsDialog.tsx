@@ -182,6 +182,7 @@ export function SettingsDialog({ open, onClose, actions, updates, auth, onEnable
   // Voice input: the server only says whether it holds a key; the key typed here is never kept past a save
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [voiceKey, setVoiceKey] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
   // which server the key belongs to; Fish Audio is asked in its own shape by the server
   const [voiceFish, setVoiceFish] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -198,12 +199,12 @@ export function SettingsDialog({ open, onClose, actions, updates, auth, onEnable
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((track) => track.stop()); }
     catch { setMicDenied(true); }
   };
-  const changeVoiceKey = async (api_key: string | null) => {
+  const changeVoiceKey = async (api_key: string | null, gemini = false) => {
     setVoiceBusy(true);
     try {
       // the save answers the new status itself: no second request that could fail after it
-      const saved = await saveVoiceConfig(api_key === null ? { api_key } : { api_key, base_url: voiceFish ? "https://api.fish.audio/v1" : "https://api.openai.com/v1" });
-      setVoiceKey("");
+      const saved = await saveVoiceConfig(gemini ? { gemini_api_key: api_key } : api_key === null ? { api_key } : { api_key, base_url: voiceFish ? "https://api.fish.audio/v1" : "https://api.openai.com/v1" });
+      if (gemini) setGeminiKey(""); else setVoiceKey("");
       setVoiceError(null);
       setVoice(saved);
       window.dispatchEvent(new Event(VOICE_CONFIG_EVENT));
@@ -695,6 +696,22 @@ export function SettingsDialog({ open, onClose, actions, updates, auth, onEnable
                       ? t("Without a key the browser recognizes the speech: Chrome and Edge send the audio to Google or Microsoft. Nothing is recorded until you press the mic.")
                       : t("Audio is sent to OpenAI with your key. Nothing is recorded until you press the mic.")}
                   </p>
+                </div>
+              </div>
+
+              <div className="voice-group">
+                <h4 className="voice-group-title">{t("Gemini API key (live conversation)")}</h4>
+                <div className="voice-group-body">
+                  {voice && <p className="settings-hint voice-status">{voice.live ? t("Gemini key saved on this PC") : t("No Gemini key: the companion answers after each question, not live")}</p>}
+                  {voice && (
+                    <form className="voice-key" onSubmit={(event) => { event.preventDefault(); if (geminiKey.trim()) void changeVoiceKey(geminiKey.trim(), true); }}>
+                      <input className="input voice-key-input" type="password" data-voice-gemini-key="" value={geminiKey} placeholder={t("Gemini API key (live conversation)")} aria-label={t("Gemini API key (live conversation)")}
+                        autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" onChange={(event) => setGeminiKey(event.target.value)} />
+                      <button type="submit" className="btn voice-key-save" disabled={voiceBusy || !geminiKey.trim()}>{t("Save key")}</button>
+                      <button type="button" className="btn btn-ghost voice-key-remove" disabled={voiceBusy || !voice.live} onClick={() => void changeVoiceKey(null, true)}>{t("Remove key")}</button>
+                    </form>
+                  )}
+                  <p className="settings-hint voice-privacy">{t("With a Gemini key the companion's Talk button holds a live spoken conversation. Your voice and the text of your terminals go to Google, and Google bills your key. Nothing is sent until you press Talk.")}</p>
                 </div>
               </div>
 

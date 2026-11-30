@@ -32,6 +32,9 @@ export interface SessionFeed {
   stopError: string | null;
   /** throws the refusal, in the owner's words, for the card to show */
   answer: (itemId: string, answer: PromptAnswer) => Promise<void>;
+  /** Send now and Edit for the owner's waiting message: null when done, else why not, in the owner's words */
+  sendNow: (messageId: string) => Promise<string | null>;
+  editQueued: (messageId: string, text: string) => Promise<string | null>;
 }
 
 /** A message equal to the one shown under its id keeps that object, so memoized rows sit out a push. */
@@ -112,6 +115,18 @@ export function useSessionFeed(botId: string, scroll: ChatScrollBinding): Sessio
       catchUp();
     }
   }, [botId, catchUp, t]);
+  const queueAction = useCallback(async (work: () => Promise<unknown>): Promise<string | null> => {
+    try {
+      await work();
+      return null;
+    } catch (cause) {
+      return botErrorText(cause, t);
+    } finally {
+      catchUp();
+    }
+  }, [catchUp, t]);
+  const sendNow = useCallback((id: string) => queueAction(() => botsApi.sendNow(botId, id)), [botId, queueAction]);
+  const editQueued = useCallback((id: string, text: string) => queueAction(() => botsApi.editQueued(botId, id, text)), [botId, queueAction]);
   const { loadOlder, older, reachedStart } = reader;
   const feed = useMemo<ChatFeed>(() => ({
     status: feedStatus(loaded, messages.length, error),
@@ -125,5 +140,5 @@ export function useSessionFeed(botId: string, scroll: ChatScrollBinding): Sessio
     beginning: reachedStart && messages.length > 0,
     abandoned: null,
   }), [loaded, messages, error, journal.olderCursor, journal.epoch, older, loadOlder, reachedStart]);
-  return { feed, status: reader.status, prompts, hold, queue, send, stop, stopping, stopError, answer };
+  return { feed, status: reader.status, prompts, hold, queue, send, stop, stopping, stopError, answer, sendNow, editQueued };
 }

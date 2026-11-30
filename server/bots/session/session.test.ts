@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { JournalBody, MessageFrom } from "../../../shared/bots/chat.ts";
+import { stripCompanionContext, withCompanionContext } from "../../../shared/companion.ts";
 import type { Bot } from "../../../shared/bots/types.ts";
 import { BotError } from "../runtime.ts";
 import { BotStore } from "../store.ts";
@@ -454,4 +455,129 @@ test("a host's gate refuses a request with no card, or asks with no lasting opti
   await settle();
   expect(result).toMatchObject({ behavior: "allow", updatedInput: { pane_id: "w1:p1", text: "npm test" } });
   expect(approvals).toBe(1);
+});
+
+const waiting = (botId: string): string[] => journal.queued(session(botId)).map((entry) => entry.text);
+
+test("send now puts the owner's message first, interrupts the turn, and the drain sends it when the turn ends", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  const conn = conns[0]!;
+  feed(conn, turnStart(a.clientMessageId, "A", "m1"));
+  await host.tell("b1", "B", mail);
+  const c = await host.tell("b1", "C", owner);
+  expect(await host.sendNow("b1", c.clientMessageId)).toEqual({ clientMessageId: c.clientMessageId, state: "queued" });
+  expect(waiting("b1")).toEqual(["C", "B"]);
+  expect(conn.interrupts).toBe(1);
+  feed(conn, [f.result("error_during_execution"), f.state("idle")]);
+  await settle();
+  expect(body("b1", `turn:${a.clientMessageId}`)).toMatchObject({ state: "interrupted" });
+  expect(conn.sent.map((entry) => entry.text)).toEqual(["A", "C"]);
+  expect(waiting("b1")).toEqual(["B"]);
+});
+
+test("send now on a closed chat opens it and sends at once (the queue stays after a crash or a restart)", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
+  const b = await host.tell("b1", "B", owner);
+  conns[0]!.crash();
+  await settle();
+  // the state the owner saw: closed, with a message waiting and nothing that sends it
+  expect(host.status("b1")).toBe("offline");
+  expect(waiting("b1")).toEqual(["B"]);
+  expect(conns).toHaveLength(1);
+  expect(await host.sendNow("b1", b.clientMessageId)).toEqual({ clientMessageId: b.clientMessageId, state: "accepted" });
+  expect(conns).toHaveLength(2);
+  expect(conns[1]!.interrupts).toBe(0);
+  expect(conns[1]!.sent.map((entry) => entry.text)).toEqual(["B"]);
+
+  // a server restart: a new host finds the journal's queue with no session
+  fullTurn(conns[1]!, 0, "m2");
+  const c = await host.tell("b1", "C", owner);
+  feed(conns[1]!, turnStart(c.clientMessageId, "C", "m3"));
+  const d = await host.tell("b1", "D", owner);
+  await host.closeAll();
+  host = new BotSessionHost({ journal, store, env: async () => ({ PATH: "/usr/bin" }), changed: () => {}, statusChanged: () => {}, notify: async () => {}, paneLive: async () => false, open: fakeOpen, resolveBinary: () => "/opt/claude", clock });
+  expect(host.status("b1")).toBe("offline");
+  expect(waiting("b1")).toEqual(["D"]);
+  expect((await host.sendNow("b1", d.clientMessageId)).state).toBe("accepted");
+  expect(conns.at(-1)!.sent.map((entry) => entry.text)).toEqual(["D"]);
+});
+
+test("send now with an approval card waiting: the card is withdrawn by the interrupt and the message goes", async () => {
+  const { conn, req, result } = await promptFor("Bash", { command: "ls" });
+  const b = await host.tell("b1", "B", owner);
+  await host.sendNow("b1", b.clientMessageId);
+  expect(conn.interrupts).toBe(1);
+  // Claude ends the turn first and withdraws the request after it
+  feed(conn, [f.result("error_during_execution"), f.state("idle")]);
+  await settle();
+  expect(conn.sent.map((entry) => entry.text)).toEqual(["do it"]);
+  req.abort.abort();
+  await settle();
+  expect(result()).toBeNull();
+  expect(body("b1", "prompt:req-1")).toMatchObject({ resolution: { state: "cancelled" } });
+  expect(conn.sent.map((entry) => entry.text)).toEqual(["do it", "B"]);
+});
+
+test("send now and edit refuse a message that is not the owner's waiting one", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
+  const mailed = await host.tell("b1", "from a bot", mail);
+  for (const id of [a.clientMessageId, mailed.clientMessageId, "00000000-0000-4000-8000-00000000abcd"]) {
+    await expect(host.sendNow("b1", id)).rejects.toMatchObject({ code: "not_queued" });
+    expect(() => host.editQueued("b1", id, "x")).toThrow(expect.objectContaining({ code: "not_queued" }));
+  }
+  expect(conns[0]!.interrupts).toBe(0);
+});
+
+test("edit changes the waiting text and its submission, keeps its place, and refuses empty or too long text", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
+  const b = await host.tell("b1", "B", owner);
+  await host.tell("b1", "C", owner);
+  expect(host.editQueued("b1", b.clientMessageId, "  B2  ")).toEqual({ clientMessageId: b.clientMessageId });
+  expect(waiting("b1")).toEqual(["B2", "C"]);
+  expect(journal.submissionByUuid(session("b1"), b.clientMessageId)?.text).toBe("B2");
+  expect(() => host.editQueued("b1", b.clientMessageId, "   ")).toThrow(expect.objectContaining({ code: "missing_text" }));
+  expect(() => host.editQueued("b1", b.clientMessageId, "x".repeat(200 * 1024 + 1))).toThrow(expect.objectContaining({ code: "text_too_long" }));
+  feed(conns[0]!, turnEnd(a.clientMessageId, "A", "m1"));
+  await settle();
+  expect(conns[0]!.sent.map((entry) => entry.text)).toEqual(["A", "B2"]);
+  // it left the queue: a late edit is refused
+  expect(() => host.editQueued("b1", b.clientMessageId, "B3")).toThrow(expect.objectContaining({ code: "not_queued" }));
+});
+
+test("edit of a companion's waiting message replaces only the owner's words and keeps the context block", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
+  const sent = withCompanionContext("terminal P1: running", "old words");
+  const b = await host.tell("b1", sent, owner);
+  host.editQueued("b1", b.clientMessageId, "new words");
+  const now = waiting("b1")[0]!;
+  expect(now).toBe(withCompanionContext("terminal P1: running", "new words"));
+  expect(stripCompanionContext(now)).toBe("new words");
+  expect(journal.submissionByUuid(session("b1"), b.clientMessageId)?.text).toBe(now);
+});
+
+test("send now after failed starts: a stop the failures left is lifted, and the message goes", async () => {
+  addBot("b1");
+  failOpens = 1;
+  const a = await host.tell("b1", "A", owner);
+  expect(waiting("b1")).toEqual(["A"]);
+  expect(host.status("b1")).toBe("offline");
+  failOpens = 1;
+  // a second failure within a minute, from a bot's message: the host stops trying until the owner acts
+  await host.tell("b1", "B", mail);
+  expect(rows("b1").some((row) => row.kind === "status" && row.text.includes("stays stopped"))).toBe(true);
+  expect(waiting("b1")).toEqual(["A", "B"]);
+  const b = journal.queued(session("b1"))[1]!;
+  expect(b.from.kind).toBe("termweave");
+  expect((await host.sendNow("b1", a.clientMessageId)).state).toBe("accepted");
+  expect(conns).toHaveLength(1);
+  expect(conns[0]!.sent.map((entry) => entry.text)).toEqual(["A"]);
 });

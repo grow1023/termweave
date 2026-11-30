@@ -17,7 +17,7 @@ const isRuntime = (value: unknown): value is BotRuntimeKind => typeof value === 
 const isPermissionMode = (value: unknown): value is BotPermissionMode => typeof value === "string" && (BOT_PERMISSION_MODES as readonly string[]).includes(value);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** errors the client acts on by status: an answer that lost the race, a prompt or chat that is not there */
-const ERROR_STATUS: Record<string, number> = { prompt_already_answered: 409, unknown_prompt: 404, prompt_gone: 410 };
+const ERROR_STATUS: Record<string, number> = { prompt_already_answered: 409, unknown_prompt: 404, prompt_gone: 410, not_queued: 409 };
 
 async function body(request: Request): Promise<Record<string, unknown> | Response> {
   try {
@@ -165,6 +165,15 @@ export async function handleBotsRequest(request: Request, pathname: string, runt
     const given = promptAnswer(input);
     if (given instanceof Response) return given;
     return answer(() => sessions.answer(botId, itemId, given, "owner"));
+  }
+  // the owner's waiting message: POST .../queue/<id>/send sends it now, PATCH .../queue/<id> { text } changes it
+  if (section === "queue" && key !== undefined && (parts.length === 3 || parts[3] === "send") && parts.length <= 4) {
+    if (!sessions || store.bot(botId)?.runtime !== "session") return badRequest("not_session_bot", "this bot has no chat session");
+    if (parts[3] === "send") return request.method === "POST" ? answer(() => sessions.sendNow(botId, key)) : badRequest("method_not_allowed", "use POST");
+    if (request.method !== "PATCH") return badRequest("method_not_allowed", "use PATCH");
+    const input = await body(request);
+    if (input instanceof Response) return input;
+    return answer(() => sessions.editQueued(botId, key, str(input.text) ?? ""));
   }
   if (request.method === "PUT" && section === "notes" && isNote(key)) {
     const input = await body(request);

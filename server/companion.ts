@@ -237,6 +237,8 @@ export class Companions {
     return this.host.page(id, query);
   }
   stop(id: string) { this.mustCompanion(id); return this.host.stop(id); }
+  sendNow(id: string, messageId: string) { this.mustCompanion(id); return this.host.sendNow(id, messageId); }
+  editQueued(id: string, messageId: string, text: string) { this.mustCompanion(id); return this.host.editQueued(id, messageId, text); }
   answer(id: string, itemId: string, answer: PromptAnswer) { this.mustCompanion(id); return this.host.answer(id, itemId, answer, "owner"); }
   closeAll(): Promise<void> { return this.host.closeAll(); }
 }
@@ -266,7 +268,7 @@ async function answered(run: () => unknown): Promise<Response> {
  */
 export async function handleCompanionRequest(request: Request, url: URL, companions: Companions, readOnly: boolean): Promise<Response | null> {
   const { pathname } = url;
-  const chat = /^\/api\/bots\/(companion-[0-9a-f]{8})(?:\/(chat|message|stop|models|prompts\/[^/]+))?$/.exec(pathname);
+  const chat = /^\/api\/bots\/(companion-[0-9a-f]{8})(?:\/(chat|message|stop|models|prompts\/[^/]+|queue\/[^/]+(?:\/send)?))?$/.exec(pathname);
   if (pathname !== "/api/companion/view" && pathname !== "/api/companion/notices" && !chat) return null;
   if (readOnly) return refuse(403, "read_only", "this device can only watch");
   if (pathname === "/api/companion/view") {
@@ -297,6 +299,9 @@ export async function handleCompanionRequest(request: Request, url: URL, compani
     }));
   }
   if (section === "models") return request.method === "GET" ? answered(() => companions.models(id)) : refuse(405, "method_not_allowed", "use GET");
+  const [queue, messageId = "", send] = section.split("/");
+  if (queue === "queue" && send) return request.method === "POST" ? answered(() => companions.sendNow(id, messageId)) : refuse(405, "method_not_allowed", "use POST");
+  if (queue === "queue") return request.method === "PATCH" ? answered(async () => { const text = (await body(request))?.text; return companions.editQueued(id, messageId, typeof text === "string" ? text : ""); }) : refuse(405, "method_not_allowed", "use PATCH");
   if (section === "chat" && request.method === "GET") {
     const direction = url.searchParams.get("direction") ?? "tail";
     if (direction !== "tail" && direction !== "before" && direction !== "after") return refuse(400, "invalid_direction", "direction is tail, before or after");

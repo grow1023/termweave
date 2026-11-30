@@ -11,7 +11,8 @@ import type { Bot } from "../../../shared/bots/types.ts";
 import { BotError } from "../runtime.ts";
 import { openClaudeConnection, type ClaudeConnection } from "./connection.ts";
 import { HOST_LIMITS, type ChatPage, type HostLimits, type OpenConnection, type SendState, type SessionHostDeps } from "./host-types.ts";
-import type { BotJournal } from "./journal.ts";
+import { stripCompanionContext } from "../../../shared/companion.ts";
+import { MESSAGE_MAX_BYTES, type BotJournal } from "./journal.ts";
 import { busy, clearIdle, liveStatus, newLive, type Live } from "./live.ts";
 import { denyResult, sdkPermissionMode, type BotPermissionMode, type PermissionRequest, type PermissionResult } from "./permission.ts";
 import { answerPrompt, holdPrompt } from "./prompting.ts";
@@ -65,6 +66,37 @@ export class BotSessionHost {
     this.deps.journal.enqueue(live.sessionId, { clientMessageId: id, text, from });
     const sent = await this.drain(botId);
     return { clientMessageId: id, state: sent === id ? "accepted" : "queued" };
+  }
+
+  /**
+   * Send now: the owner's waiting message goes to the front and a running turn is interrupted, as Stop
+   * does; the drain sends it when the turn ends, or at once when nothing runs (a closed chat opens).
+   */
+  async sendNow(botId: string, id: string): Promise<{ clientMessageId: string; state: SendState }> {
+    this.sessionBot(botId);
+    const live = this.liveFor(botId);
+    this.requeueFirst(live, this.ownQueued(live, id));
+    this.unblock(botId);
+    if (busy(live)) await this.stop(botId);
+    const sent = await this.drain(botId);
+    return { clientMessageId: id, state: sent === id ? "accepted" : "queued" };
+  }
+
+  /** New words for the owner's waiting message; a companion's context block in front stays. */
+  editQueued(botId: string, id: string, text: string): { clientMessageId: string } {
+    this.sessionBot(botId);
+    const words = text.trim();
+    if (words === "") throw new BotError("missing_text", "text is required");
+    if (words.length > 100_000) throw new BotError("text_too_long", "the message is too long");
+    const live = this.liveFor(botId);
+    // no await from the check to the write: the drain cannot take the message in between
+    const message = this.ownQueued(live, id);
+    const full = message.text.slice(0, message.text.length - stripCompanionContext(message.text).length) + words;
+    if (Buffer.byteLength(full) > MESSAGE_MAX_BYTES) throw new BotError("text_too_long", "the message is too long");
+    this.deps.journal.editQueued(live.sessionId, id, full);
+    const known = this.deps.journal.submissionByUuid(live.sessionId, id);
+    if (known !== null) this.deps.journal.submission(live.sessionId, { ...known, text: full });
+    return { clientMessageId: id };
   }
 
   /** Sends the next queued message when the bot is free. The runtime calls it when a bot is resumed. */
@@ -242,6 +274,12 @@ export class BotSessionHost {
     return this.deps.journal.queued(live.sessionId).some((message) => message.clientMessageId === id);
   }
 
+  private ownQueued(live: Live, id: string): QueuedMessage {
+    const message = this.deps.journal.queued(live.sessionId).find((entry) => entry.clientMessageId === id);
+    if (message?.from.kind !== "owner") throw new BotError("not_queued", "this message is not waiting any more");
+    return message;
+  }
+
   /** Sends the first queued message if nothing runs; returns its id, or null when it waits. */
   private async drain(botId: string): Promise<string | null> {
     const bot = this.deps.store.bot(botId);
@@ -285,10 +323,12 @@ export class BotSessionHost {
     }
   }
 
-  /** Back to the front of the queue: it was first, and stays first. */
+  /** To the front of the queue: it was first and stays first, or the owner chose Send now. */
   private requeueFirst(live: Live, message: QueuedMessage): void {
     const rest: QueuedMessage[] = [];
-    for (let next = this.deps.journal.dequeue(live.sessionId); next !== null; next = this.deps.journal.dequeue(live.sessionId)) rest.push(next);
+    for (let next = this.deps.journal.dequeue(live.sessionId); next !== null; next = this.deps.journal.dequeue(live.sessionId)) {
+      if (next.clientMessageId !== message.clientMessageId) rest.push(next);
+    }
     for (const entry of [message, ...rest]) this.deps.journal.enqueue(live.sessionId, entry);
   }
 
@@ -345,6 +385,9 @@ export class BotSessionHost {
       ...(gate?.card ? { card: gate.card } : {}),
     });
     if (result?.behavior === "allow") gate?.allowed?.();
+    // a card withdrawn after the turn ended (Stop, Send now) was the last thing the queue waited for;
+    // after an exit the queue waits for the owner, as it did before
+    if (live.conn !== null && generation === live.generation && !busy(live)) void this.drain(live.botId);
     return result;
   }
 

@@ -288,6 +288,11 @@ export class BotJournal {
     return { clientMessageId: message.clientMessageId, text, from: message.from, position: last + 1 };
   }
 
+  /** A waiting message's new text, bounded like enqueue's; its place in the queue stays. */
+  editQueued(sessionId: string, clientMessageId: string, text: string): void {
+    this.db.query("UPDATE queue SET text = ? WHERE session_id = ? AND client_message_id = ?").run(clip(text, MESSAGE_MAX_BYTES), sessionId, clientMessageId);
+  }
+
   /** Takes the first queued message off the queue. */
   dequeue(sessionId: string): QueuedMessage | null {
     return this.db.transaction((): QueuedMessage | null => {

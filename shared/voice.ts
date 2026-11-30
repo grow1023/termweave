@@ -18,6 +18,16 @@ export interface VoiceStatus {
   polish_model: string;
   /** the server can read text aloud (POST /api/voice/speak): a Fish Audio key is set */
   speech: boolean;
+  /** a Gemini key is set: the companion can hold a live spoken conversation (POST /api/voice/live) */
+  live: boolean;
+}
+
+/** POST /api/voice/live: where the browser connects for one live conversation, and what it sets up there. */
+export interface VoiceLiveSession {
+  /** the provider's WebSocket, with a one-use short-lived token in it; the key itself never leaves the server */
+  url: string;
+  model: string;
+  instruction: string;
 }
 
 /**
@@ -30,6 +40,8 @@ export interface VoiceConfigUpdate {
   base_url?: string | null;
   transcribe_model?: string | null;
   polish_model?: string | null;
+  /** the Gemini key of the live conversation; it is only ever sent to Google */
+  gemini_api_key?: string | null;
 }
 
 /**
@@ -45,7 +57,7 @@ export type VoiceEvent =
   | { type: "error"; code: VoiceErrorCode; message: string };
 
 export type VoiceErrorCode =
-  | "voice_not_configured" // 409: no key on the server
+  | "voice_not_configured" // 409: no key on the server (for /api/voice/live: no Gemini key)
   | "key_from_env" // 409: PUT tried to change the key or base_url while HERDR_WEB_OPENAI_API_KEY sets the key
   | "audio_too_large" // 413
   | "invalid_audio" // 400: no audio part, empty, or not audio/*

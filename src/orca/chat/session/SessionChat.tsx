@@ -142,7 +142,7 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
           <StatusLines connected={connected} status={session.status} hold={session.hold} stopError={session.stopError} />
           {bot.dock}
           <SessionPromptSlot prompts={session.prompts} readOnly={readOnly} answer={session.answer} />
-          <SessionQueue entries={session.queue} />
+          <SessionQueue entries={session.queue} tools={readOnly ? null : { sendNow: session.sendNow, edit: session.editQueued }} />
           {readOnly ? null : (
             <div className="session-chat-composer contents">
               {/* drafts are kept per bot: the composer keys them by this id */}

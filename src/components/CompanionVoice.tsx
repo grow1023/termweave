@@ -2,13 +2,16 @@
 // question; the first two sentences of the answer are read aloud. A spoken "approve" approves nothing:
 // speech only ever becomes a chat message, and an action still needs Allow on its card (F16).
 // Without the microphone's permission, a row offers to ask for it and says where the setting is.
+// With a Gemini key on the server, Talk holds a live conversation instead (lib/geminiLive.ts): the voice
+// answers at once and hands what needs files, terminals or an action to the companion as a spoken question.
 import { Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { spokenSentences } from "../lib/companionVoice.ts";
 import { useT } from "../lib/i18n.ts";
 import { useSettings } from "../lib/settings.ts";
-import { fetchVoiceStatus } from "../lib/api.ts";
+import { fetchVoiceStatus, startVoiceLive } from "../lib/api.ts";
+import { startLive } from "../lib/geminiLive.ts";
 import { speechLang, useVoiceInput, VOICE_CONFIG_EVENT } from "../lib/voice.ts";
 
 const SPEAK_KEY = "termweave:companion-speak";
@@ -22,6 +25,16 @@ async function chatRows(id: string): Promise<ChatRow[]> {
   const body = await response.json().catch(() => null) as { items?: ChatRow[] } | null;
   return response.ok && Array.isArray(body?.items) ? body.items : [];
 }
+const cardWaits = (rows: readonly ChatRow[]): boolean => rows.some((row) => row.body.kind === "approval" && row.body.resolution?.state === "pending");
+/** what the companion wrote after the row `before`, and whether its turn still runs */
+function answerSince(rows: readonly ChatRow[], before: string | undefined): { text: string; running: boolean } {
+  const from = before === undefined ? -1 : rows.findIndex((row) => row.itemId === before);
+  return {
+    text: rows.slice(from + 1).filter((row) => row.body.kind === "message" && row.body.role === "assistant").map((row) => row.body.text ?? "").join(" "),
+    running: rows.some((row) => row.body.kind === "turn" && row.body.state === "running"),
+  };
+}
+const CARD_WAITS = "An approval card waits on the screen. Tell the owner to press Allow or Deny on it; nothing runs before that.";
 const lastAnswer = (rows: readonly ChatRow[]): ChatRow | undefined => [...rows].reverse().find((row) => row.body.kind === "message" && row.body.role === "assistant");
 
 function storedSpeak(): boolean {
@@ -53,8 +66,14 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
   /** the server's voice (Fish Audio) when it has one: its sentences play one after another through this */
   const player = useRef<HTMLAudioElement | null>(null);
   const serverVoice = useRef(false);
+  /** the server holds a Gemini key: Talk starts and ends a live conversation */
+  const [liveReady, setLiveReady] = useState(false);
+  const [liveOn, setLiveOn] = useState(false);
+  const liveStop = useRef<(() => void) | null>(null);
+  const liveWho = useRef<"user" | "model" | null>(null);
+  useEffect(() => () => liveStop.current?.(), [companionId]);
   useEffect(() => {
-    const load = (): void => { void fetchVoiceStatus().then((status) => { serverVoice.current = status.speech === true; }, () => { serverVoice.current = false; }); };
+    const load = (): void => { void fetchVoiceStatus().then((status) => { serverVoice.current = status.speech === true; setLiveReady(status.live === true); }, () => { serverVoice.current = false; setLiveReady(false); }); };
     load();
     window.addEventListener(VOICE_CONFIG_EVENT, load);
     return () => window.removeEventListener(VOICE_CONFIG_EVENT, load);
@@ -104,9 +123,7 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
       await new Promise((resolve) => setTimeout(resolve, 400));
       const rows = await chatRows(id).catch(() => [] as ChatRow[]);
       if (mine !== run.current) return;
-      const from = before === undefined ? -1 : rows.findIndex((row) => row.itemId === before);
-      const text = rows.slice(from + 1).filter((row) => row.body.kind === "message" && row.body.role === "assistant").map((row) => row.body.text ?? "").join(" ");
-      const running = rows.some((row) => row.body.kind === "turn" && row.body.state === "running");
+      const { text, running } = answerSince(rows, before);
       const sentences = spokenSentences(text, !running);
       for (const sentence of sentences.slice(state.sentences.length)) {
         if (useServer) { sayWithServer(sentence); continue; }
@@ -129,13 +146,53 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
     void (async () => {
       const rows = await chatRows(id).catch(() => [] as ChatRow[]);
       // a card still waits: this question only queues behind it, and silence would read as a broken companion
-      if (rows.some((row) => row.body.kind === "approval" && row.body.resolution?.state === "pending")) setNote(t("A card above waits for Allow or Deny. The companion answers after that."));
+      if (cardWaits(rows)) setNote(t("A card above waits for Allow or Deny. The companion answers after that."));
       const before = latest.current.speak ? lastAnswer(rows)?.itemId : undefined;
       const heard = cutShort.current;
       cutShort.current = null;
       if (await latest.current.onAsk(text, heard === "" ? null : heard) && latest.current.speak) void readAnswer(id, before);
     })();
   }, [readAnswer, t]);
+
+  /** The live voice hands a question to the companion: it goes as a spoken message, and the answer is the tool's result. */
+  const askClaude = useCallback(async (question: string, signal: AbortSignal): Promise<string> => {
+    const id = latest.current.companionId;
+    if (id === null || question.trim() === "") return "No question was given.";
+    const first = await chatRows(id).catch(() => [] as ChatRow[]);
+    if (cardWaits(first)) return CARD_WAITS;
+    const before = lastAnswer(first)?.itemId;
+    if (!await latest.current.onAsk(question.trim(), null)) return "The question could not be sent to Claude.";
+    const end = Date.now() + ANSWER_WAIT_MS;
+    while (Date.now() < end && !signal.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const rows = await chatRows(id).catch(() => [] as ChatRow[]);
+      const { text, running } = answerSince(rows, before);
+      if (text !== "" && !running) return text;
+      // a waiting card keeps the turn running: the voice says so instead of staying silent
+      if (cardWaits(rows)) return `${text} ${CARD_WAITS}`.trim();
+    }
+    return "Claude has not answered yet. Its answer will appear in the chat.";
+  }, []);
+  const toggleLive = (): void => {
+    if (liveStop.current) { liveStop.current(); return; }
+    const id = companionId;
+    if (id === null) return;
+    setNote(null);
+    setHelp(null);
+    hush();
+    setLiveOn(true);
+    liveStop.current = startLive(() => startVoiceLive(id), {
+      onText: (who, delta) => { const same = who === liveWho.current; liveWho.current = who; setPartial((shown) => (same ? shown + delta : delta).slice(-120)); },
+      ask: askClaude,
+      onEnd: (error) => {
+        liveStop.current = null;
+        liveWho.current = null;
+        setLiveOn(false);
+        setPartial("");
+        if (error === "permission") setHelp("ask"); else if (error !== undefined) setNote(t("The live conversation ended: {why}", { why: error }));
+      },
+    });
+  };
 
   const voice = useVoiceInput({ mode: "chat", enabled: true, polish: false, onText, onPartial: setPartial });
   const recording = voice.state === "starting" || voice.state === "recording";
@@ -177,19 +234,20 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
   };
   const onMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) && navigator.maxTouchPoints === 0;
   const pointerUpAt = useRef(-Infinity);
-  const talkLabel = recording ? t("Stop and send") : t("Talk to the companion (hold, or tap to start and stop)");
+  const talkLabel = liveOn ? t("End the conversation") : liveReady ? t("Talk with the companion (tap to start, tap to end)")
+    : recording ? t("Stop and send") : t("Talk to the companion (hold, or tap to start and stop)");
   return (
     <div className="companion-voice" data-companion-voice={voice.state}>
       <div className="companion-voice-row">
-        <button type="button" className="companion-talk" data-companion-talk="" aria-pressed={recording} aria-label={talkLabel} title={talkLabel}
+        <button type="button" className="companion-talk" data-companion-talk="" aria-pressed={recording || liveOn} aria-label={talkLabel} title={talkLabel}
           disabled={companionId === null || !connected || voice.state === "transcribing"}
-          onPointerDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.currentTarget.setPointerCapture?.(event.pointerId); press(); }}
-          onPointerUp={() => { pointerUpAt.current = performance.now(); if (unavailable === null) voice.release(); }}
-          onPointerCancel={() => { if (unavailable === null) voice.release(); }}
+          onPointerDown={(event) => { if (event.button !== 0 || liveReady) return; event.preventDefault(); event.currentTarget.setPointerCapture?.(event.pointerId); press(); }}
+          onPointerUp={() => { if (liveReady) return; pointerUpAt.current = performance.now(); if (unavailable === null) voice.release(); }}
+          onPointerCancel={() => { if (!liveReady && unavailable === null) voice.release(); }}
           // a pointer already acted on pointerdown; this is the keyboard's press
-          onClick={() => { if (performance.now() - pointerUpAt.current > 500) press(); }}>
-          {recording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
-          <span>{recording ? t("Listening…") : voice.state === "transcribing" ? t("Transcribing…") : t("Talk")}</span>
+          onClick={() => { if (liveReady) toggleLive(); else if (performance.now() - pointerUpAt.current > 500) press(); }}>
+          {recording || liveOn ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
+          <span>{recording || liveOn ? t("Listening…") : voice.state === "transcribing" ? t("Transcribing…") : t("Talk")}</span>
         </button>
         <button type="button" role="switch" aria-checked={speak} className="companion-speak" data-companion-speak="" aria-label={t("Read answers aloud")} title={t("Read answers aloud")} onClick={toggleSpeak}>
           {speak ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}

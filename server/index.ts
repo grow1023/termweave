@@ -73,7 +73,7 @@ import { ownedUpdater } from "./owned-updater.ts";
 import { handleHerdrUpdateRequest, HerdrUpdater } from "./herdr-update.ts";
 import { handleUsageRequest, UsageService } from "./usage.ts";
 import { handleHostStatusRequest, HostStatusService } from "./host-status.ts";
-import { handleVoiceRequest, VoiceService } from "./voice.ts";
+import { handleVoiceLive, handleVoiceRequest, VoiceService } from "./voice.ts";
 
 import { BRIDGE_PROTOCOL } from "../shared/machines.ts";
 import { bridgeIdentity, registerBridge, socketPath } from "./bridge.ts";
@@ -1281,6 +1281,7 @@ export function createServer(
       if (pathname === "/api/usage") return handleUsageRequest(request, url, usage);
       if (pathname === "/api/host-status") return handleHostStatusRequest(request, hostStatus);
       // a long clip can keep the provider silent past Bun's 10 s idle limit before the first line
+      if (pathname === "/api/voice/live") return handleVoiceLive(request, voice, (id) => companions.context(id));
       if (pathname === "/api/voice" || pathname.startsWith("/api/voice/")) { bunServer.timeout(request, 120); return handleVoiceRequest(request, pathname, voice); }
 
       if (pathname === "/api/push" || pathname.startsWith("/api/push/")) {

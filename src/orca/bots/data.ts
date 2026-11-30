@@ -27,6 +27,7 @@ export function botErrorText(failure: unknown, t: Translate): string {
     case "already_answered":
     case "prompt_already_answered": return t("This was already answered.");
     case "prompt_gone": return t("The chat that asked this has ended. Ask the bot again.");
+    case "not_queued": return t("This message is not waiting any more.");
     case "note_too_long": return t("The text is too long (40,000 characters at most).");
     case "action_failed": return t("The terminal action failed: {why}", { why: message });
     case "read_only": return t("This device can only watch.");
@@ -105,6 +106,10 @@ export const botsApi = {
   /** a message into a session bot's chat; the id (a UUID) makes a retry the same message */
   sendMessage: (botId: string, text: string, clientMessageId?: string) =>
     call<BotSendResult>("POST", `/${botId}/message`, clientMessageId === undefined ? { text } : { text, clientMessageId }),
+  /** the owner's waiting message goes first and the running turn stops; it goes when the turn ends */
+  sendNow: (botId: string, messageId: string) => call<BotSendResult>("POST", `/${botId}/queue/${encodeURIComponent(messageId)}/send`),
+  /** new words for the owner's waiting message; refused (not_queued) once it left the queue */
+  editQueued: (botId: string, messageId: string, text: string) => call<unknown>("PATCH", `/${botId}/queue/${encodeURIComponent(messageId)}`, { text }),
   /** pane to session needs the bot's terminal running; the server can refuse with its reason */
   setRuntime: (botId: string, runtime: BotRuntimeKind) => call<Bot>("PATCH", `/${botId}`, { runtime }),
   setPermissionMode: (botId: string, mode: BotPermissionMode) => call<Bot>("PATCH", `/${botId}`, { permissionMode: mode }),

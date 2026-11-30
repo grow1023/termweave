@@ -22,7 +22,7 @@ import type {
 import type { PaneScrollInfo } from "../../shared/herdr-api.generated.ts";
 import type { HerdrUpdateStatus, UpdateCommand, UpdateStatus } from "../../shared/update.ts";
 import type { AlertPrefs } from "../../shared/notify-policy.ts";
-import type { VoiceConfigUpdate, VoiceStatus } from "../../shared/voice.ts";
+import type { VoiceConfigUpdate, VoiceLiveSession, VoiceStatus } from "../../shared/voice.ts";
 import { isMoveResult, type PaneMoveRequest, type PaneMoveResult, type PaneSwapRequest } from "../../shared/paneMove.ts";
 
 /** Settings → Phone: what Tailscale on the server's PC already serves, or the command to run. */
@@ -457,6 +457,13 @@ export async function fetchVoiceStatus(): Promise<VoiceStatus> {
   const response = await fetch("/api/voice", { cache: "no-store" });
   if (!response.ok) throw await errorFrom("/api/voice", response);
   return (await response.json()) as VoiceStatus;
+}
+
+/** POST /api/voice/live: a one-use connection for one live conversation with the companion's voice. */
+export async function startVoiceLive(companionId: string): Promise<VoiceLiveSession> {
+  const response = await fetch("/api/voice/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ companion_id: companionId }) });
+  if (!response.ok) throw await errorFrom("/api/voice/live", response);
+  return (await response.json()) as VoiceLiveSession;
 }
 
 /** PUT /api/voice/config: ApiError 409 `key_from_env` when the key comes from HERDR_WEB_OPENAI_API_KEY. */
