@@ -837,7 +837,9 @@ export function useVoiceInput(options: VoiceInputOptions): VoiceInput {
   if (!options.enabled) unavailableReason = "disabled";
   else if (!secure) unavailableReason = "insecure";
   else if (status === undefined) unavailableReason = null;
-  else if (status?.configured && mime) engine = "server";
+  // ponytail: a Fish Audio key speaks for free but its transcription is paid (402 without credit), so the
+  // browser listens when it can; a provider choice for listening if someone wants Fish to transcribe
+  else if (status?.configured && mime && !(status.speech && Speech)) engine = "server";
   else if (Speech) engine = "browser";
   else unavailableReason = status?.configured ? "unsupported" : "not_configured";
 

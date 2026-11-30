@@ -548,6 +548,7 @@ export const ZH: Record<string, string> = {
   "Without a key the browser recognizes the speech: Chrome and Edge send the audio to Google or Microsoft. Nothing is recorded until you press the mic.": "没有密钥时由浏览器识别语音：Chrome 和 Edge 会把音频发送给 Google 或 Microsoft。按下麦克风前不会录音。",
   "The dictation does not fit in the box": "听写内容超出输入框上限，未插入",
   "No speech was heard": "没有听到语音",
+  "A card above waits for Allow or Deny. The companion answers after that.": "上方的卡片正在等待允许或拒绝。之后同伴才会回答。",
   "Drops fillers and fixes spacing; code and paths stay as spoken": "去掉口头禅并修正空格；代码和路径保持原样",
   "In chat": "聊天",
   "In the chat composer and the terminal input line": "显示在聊天输入框和终端输入行",

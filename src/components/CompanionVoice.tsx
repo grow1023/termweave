@@ -15,7 +15,7 @@ const SPEAK_KEY = "termweave:companion-speak";
 const ANSWER_WAIT_MS = 180_000;
 const MAC_MIC_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
 
-interface ChatRow { itemId: string; body: { kind: string; role?: string; text?: string; state?: string } }
+interface ChatRow { itemId: string; body: { kind: string; role?: string; text?: string; state?: string; resolution?: { state?: string } } }
 
 async function chatRows(id: string): Promise<ChatRow[]> {
   const response = await fetch(`/api/bots/${encodeURIComponent(id)}/chat?direction=tail&limit=60`);
@@ -127,12 +127,15 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
     if (result.phase !== "raw" || text === "" || id === null) return;
     setPartial("");
     void (async () => {
-      const before = latest.current.speak ? lastAnswer(await chatRows(id).catch(() => []))?.itemId : undefined;
+      const rows = await chatRows(id).catch(() => [] as ChatRow[]);
+      // a card still waits: this question only queues behind it, and silence would read as a broken companion
+      if (rows.some((row) => row.body.kind === "approval" && row.body.resolution?.state === "pending")) setNote(t("A card above waits for Allow or Deny. The companion answers after that."));
+      const before = latest.current.speak ? lastAnswer(rows)?.itemId : undefined;
       const heard = cutShort.current;
       cutShort.current = null;
       if (await latest.current.onAsk(text, heard === "" ? null : heard) && latest.current.speak) void readAnswer(id, before);
     })();
-  }, [readAnswer]);
+  }, [readAnswer, t]);
 
   const voice = useVoiceInput({ mode: "chat", enabled: true, polish: false, onText, onPartial: setPartial });
   const recording = voice.state === "starting" || voice.state === "recording";
