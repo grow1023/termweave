@@ -3,6 +3,12 @@
 TermWeave(herdr web ui 포크)의 변경 기록입니다. 원본 프로젝트의 기록은 `CHANGELOG.md`에 있습니다.
 이 파일에는 실제 동작이나 게이트로 확인된 완료 항목만 적습니다. 일부만 끝난 항목은 "남은 일"에 따로 적습니다.
 
+## [0.3.86] - 2026-12-02
+
+- fix(swarm): swarm add and remove ask the owner; the live-session cap holds when two starts meet
+- 동행 창에 승인 카드가 떠 있을 때 입력창이 창 밖으로 밀려나던 문제를 고쳤습니다. 카드 뒤에서 기다리는 메시지에는 카드에 답해야 보내진다는 안내가 보입니다.
+- feat(bots): slash menu, sub-agent rows and mail labels in a session bot's chat
+
 ## [0.3.85] - 2026-12-02
 
 - fix(bots): images and files attach in a session bot's chat

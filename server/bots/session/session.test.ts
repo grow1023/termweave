@@ -643,3 +643,35 @@ test("send now after failed starts: a stop the failures left is lifted, and the 
   expect(conns).toHaveLength(1);
   expect(conns[0]!.sent.map((entry) => entry.text)).toEqual(["A"]);
 });
+
+test("the session's slash commands: the full list wins over init's names, and stays after the session closes", async () => {
+  addBot("b1");
+  expect(host.commands("b1")).toBeNull();
+  await host.tell("b1", "hello", owner);
+  const conn = conns[0]!;
+  feed(conn, [{ type: "system", subtype: "init", session_id: f.SESSION, slash_commands: ["compact"] }]);
+  expect(host.commands("b1")).toEqual([{ name: "compact" }]);
+  feed(conn, [{ type: "system", subtype: "commands_changed", session_id: f.SESSION, commands: [{ name: "compact", description: "Compact", builtin: true }] }]);
+  feed(conn, [{ type: "system", subtype: "init", session_id: f.SESSION, slash_commands: ["compact", "other"] }]);
+  expect(host.commands("b1")).toEqual([{ name: "compact", description: "Compact", builtin: true, plugin: false }]);
+  fullTurn(conn, 0, "m1");
+  await host.close("b1");
+  expect(host.commands("b1")).toEqual([{ name: "compact", description: "Compact", builtin: true, plugin: false }]);
+});
+
+test("each init asks the session for its full command list, which replaces init's bare names", async () => {
+  addBot("b1");
+  await host.tell("b1", "hello", owner);
+  const conn = conns[0]!;
+  let asked = 0;
+  conn.commands = async () => { asked += 1; return [{ name: "compact", description: "Compact", builtin: true, plugin: false }]; };
+  feed(conn, [{ type: "system", subtype: "init", session_id: f.SESSION, slash_commands: ["compact"] }]);
+  await settle();
+  expect(asked).toBe(1);
+  expect(host.commands("b1")).toEqual([{ name: "compact", description: "Compact", builtin: true, plugin: false }]);
+  // a failed ask keeps the list there is
+  conn.commands = async () => { throw new Error("session_closed"); };
+  feed(conn, [{ type: "system", subtype: "init", session_id: f.SESSION, slash_commands: ["x"] }]);
+  await settle();
+  expect(host.commands("b1")).toEqual([{ name: "compact", description: "Compact", builtin: true, plugin: false }]);
+});

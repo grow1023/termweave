@@ -11,10 +11,11 @@ import { LoadingSpinner } from "../../ui/LoadingSpinner.tsx";
 import { useT, type Translate } from "../../../lib/i18n.ts";
 import type { QueueEntry, QueueEntryState } from "./queue-entries.ts";
 
-function stateWord(state: QueueEntryState, t: Translate): string {
+function stateWord(state: QueueEntryState, t: Translate, cardWaits: boolean): string {
   switch (state) {
     case "sending": return t("Sending…");
-    case "queued": return t("Waits for the current turn to end");
+    // the turn does not end by itself while a card waits: say what the owner must do
+    case "queued": return cardWaits ? t("Waits for your answer on the card above") : t("Waits for the current turn to end");
     case "delivering": return t("Sent, waiting for the bot to take it in");
     case "undelivered": return t("Not confirmed: the bot's process ended. Send it again if it does not answer.");
   }
@@ -23,7 +24,7 @@ function stateWord(state: QueueEntryState, t: Translate): string {
 /** Send now and Edit; each answers null when done, else why not. null: this device only watches. */
 export type QueueTools = { sendNow: (id: string) => Promise<string | null>; edit: (id: string, text: string) => Promise<string | null> } | null;
 
-function QueueRow({ entry, index, tools }: { entry: QueueEntry; index: number; tools: QueueTools }) {
+function QueueRow({ entry, index, tools, cardWaits }: { entry: QueueEntry; index: number; tools: QueueTools; cardWaits: boolean }) {
   const t = useT();
   // a companion's message waits with the server's context block in front: the owner sees their own words
   const own = stripCompanionContext(entry.text);
@@ -58,7 +59,7 @@ function QueueRow({ entry, index, tools }: { entry: QueueEntry; index: number; t
         <div className="min-w-0 flex-1">
           <span className="sr-only">{t("Message {n}", { n: index + 1 })}</span>
           {draft === null ? <p className="truncate text-sm text-foreground" title={own}>{line}</p> : null}
-          <p className={failed ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{stateWord(entry.state, t)}</p>
+          <p className={failed ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{stateWord(entry.state, t, cardWaits)}</p>
           {notice !== null ? <p role="status" className="text-xs text-destructive">{notice}</p> : null}
         </div>
         {showTools ? (
@@ -97,7 +98,7 @@ function QueueRow({ entry, index, tools }: { entry: QueueEntry; index: number; t
 }
 
 /** The owner's messages that are not in the chat yet, above the composer in Orca's queue frame. */
-export function SessionQueue({ entries, tools }: { entries: QueueEntry[]; tools: QueueTools }) {
+export function SessionQueue({ entries, tools, cardWaits = false }: { entries: QueueEntry[]; tools: QueueTools; cardWaits?: boolean }) {
   const t = useT();
   const listId = useId();
   const [expanded, setExpanded] = useState(true);
@@ -118,7 +119,7 @@ export function SessionQueue({ entries, tools }: { entries: QueueEntry[]; tools:
             </button>
           </div>
           <ul id={listId} hidden={!expanded} aria-label={t("Messages not in the chat yet")} className="scrollbar-sleek max-h-40 overflow-y-auto px-1.5 pb-1.5 has-[textarea]:max-h-72">
-            {entries.map((entry, index) => <QueueRow key={entry.id} entry={entry} index={index} tools={tools} />)}
+            {entries.map((entry, index) => <QueueRow key={entry.id} entry={entry} index={index} tools={tools} cardWaits={cardWaits} />)}
           </ul>
         </div>
       </section>

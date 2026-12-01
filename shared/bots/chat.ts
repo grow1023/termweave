@@ -55,6 +55,11 @@ export interface JournalToolCall {
   isError?: boolean;
   /** set for a call a subagent made: the Task call it ran under */
   parentCallId?: string;
+  /**
+   * a Task/Agent call's sub-agent as Claude's task frames report it. A background sub-agent's call answers
+   * at once ("launched") and the sub-agent runs on, so the call's own state does not say when it ends.
+   */
+  subagent?: "running" | "completed" | "failed" | "stopped";
 }
 
 export interface PromptOption {

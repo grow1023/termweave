@@ -172,3 +172,54 @@ export function paneCommands(agent: string | null | undefined, cwd: string | nul
   }
   return commands.sort((left, right) => left.name.localeCompare(right.name) || left.source.localeCompare(right.source));
 }
+
+/** A command as a Claude Agent SDK session lists it; an `init` frame gives the name alone. */
+export interface ListedCommand { name: string; description?: string; builtin?: boolean; plugin?: boolean }
+
+/**
+ * The commands a session's frame lists, or null for a frame that lists none: `system/commands_changed`
+ * carries the full list (each with its description and whether it is Claude Code's own), `system/init`
+ * only the names.
+ */
+export function listedCommands(frame: Record<string, unknown>): ListedCommand[] | null {
+  if (frame["type"] !== "system") return null;
+  if (frame["subtype"] === "init" && Array.isArray(frame["slash_commands"])) {
+    return frame["slash_commands"].filter((name): name is string => typeof name === "string").map((name) => ({ name }));
+  }
+  if (frame["subtype"] !== "commands_changed" || !Array.isArray(frame["commands"])) return null;
+  return toListedCommands(frame["commands"]);
+}
+
+/** An SDK command list (`commands_changed`, `supportedCommands()`): entries without a name are skipped. */
+export function toListedCommands(entries: readonly unknown[]): ListedCommand[] {
+  return entries.flatMap((entry: unknown): ListedCommand[] => {
+    const command = entry as Record<string, unknown> | null;
+    if (typeof command?.["name"] !== "string") return [];
+    return [{
+      name: command["name"], builtin: command["builtin"] === true, plugin: command["plugin"] !== undefined && command["plugin"] !== null,
+      ...(typeof command["description"] === "string" ? { description: command["description"] } : {}),
+    }];
+  });
+}
+
+/**
+ * A session's listed commands as the composer's menu groups them. The session does not say where a
+ * command of the user's comes from, so the files a terminal's Claude would read in `cwd` name its group
+ * (and its description when the session gave none). Names with a leading `_` are Claude Code's internals.
+ */
+export function sessionCommands(listed: readonly ListedCommand[], cwd: string, home = process.env.HOME || homedir()): SlashCommand[] {
+  const onDisk = new Map(paneCommands("claude", cwd, home).filter((command) => command.source !== "builtin").map((command) => [command.name, command]));
+  const seen = new Set<string>();
+  const commands: SlashCommand[] = [];
+  // Claude Code's own row runs when a name is shared, so it is the one kept
+  for (const command of [...listed].sort((a, b) => Number(b.builtin === true) - Number(a.builtin === true))) {
+    if (command.name.startsWith("_") || seen.has(command.name)) continue;
+    seen.add(command.name);
+    const found = onDisk.get(command.name);
+    const source: SlashCommand["source"] = command.builtin ? "builtin" : command.plugin || command.name.includes(":") ? "plugin" : found?.source ?? "skill";
+    // Claude marks a user command's description with " (user)": the menu's group says that already
+    const said = command.description?.replace(/\s*\((?:user|project)\)\s*$/, "").trim();
+    commands.push({ name: command.name, description: (said || found?.description || `Run /${command.name}`).slice(0, 120), source });
+  }
+  return commands.sort((left, right) => left.name.localeCompare(right.name) || left.source.localeCompare(right.source));
+}

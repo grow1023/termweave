@@ -3,6 +3,7 @@
  * prompts that wait on the owner, and the queue state. Memory only; the journal is the record.
  */
 import type { BotChatStatus } from "../../../shared/bots/chat.ts";
+import type { ListedCommand } from "../../commands.ts";
 import type { ClaudeConnection } from "./connection.ts";
 import type { PermissionRequest, PermissionResult } from "./permission.ts";
 import type { Translator, TranslatorClock } from "./translate.ts";
@@ -37,12 +38,14 @@ export interface Live {
   lastUsed: number;
   idleTimer: unknown;
   status: BotChatStatus;
+  /** the slash commands the session last listed; kept when it closes, so the menu stays until the next start */
+  commands: readonly ListedCommand[] | null;
 }
 
 export function newLive(botId: string, sessionId: string, at: number): Live {
   return {
     botId, sessionId, conn: null, opening: null, translator: null, generation: 0, prompts: new Map(),
-    awaiting: false, sawRunning: false, draining: false, claude: new Map(), rewrites: new Map(), verdicts: new Map(), lastUsed: at, idleTimer: null, status: "offline",
+    awaiting: false, sawRunning: false, draining: false, claude: new Map(), rewrites: new Map(), verdicts: new Map(), lastUsed: at, idleTimer: null, status: "offline", commands: null,
   };
 }
 

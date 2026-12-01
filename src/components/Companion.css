@@ -175,7 +175,12 @@
 .companion-chat-root { position: absolute; inset: 0; }
 /* an action's card is what the owner must read whole: the conversation above gives way to it, and a card
    taller than most of the window scrolls with its buttons in reach */
-.companion-chat [data-orca-chat-prompt] { flex-shrink: 0; max-height: 72cqh; overflow-y: auto; }
+.companion-chat [data-orca-chat-prompt] { flex-shrink: 1; min-height: 7rem; max-height: 72cqh; overflow-y: auto; }
+/* with a card and a waiting message the column was taller than the window and the message box fell out
+   of it: here the conversation gives up its minimum height, and the card scrolls before the box goes */
+.companion-chat [data-orca-chat] > :first-child { min-height: 0; }
+/* the waiting messages give way before the card does: its Allow and Deny stay in sight */
+.companion-chat [data-native-chat-queue] { flex-shrink: 100; min-height: 2.75rem; overflow-y: auto; }
 .companion-foot { margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); color: var(--text-dim); font-size: var(--fs-xs); }
 
 @media (max-width: 640px) {

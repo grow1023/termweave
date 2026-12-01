@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { paneCommands } from "./commands.ts";
+import { listedCommands, paneCommands, sessionCommands } from "./commands.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -167,5 +167,42 @@ describe("pi's slash commands", () => {
 
   it("leaves a folder with no pi resources at its built-ins", () => {
     expect(paneCommands("pi", temp("pi-cwd-"), temp("pi-home-")).every((command) => command.source === "builtin")).toBeTrue();
+  });
+});
+
+describe("a session's commands", () => {
+  it("reads the full list from commands_changed and bare names from init; other frames list none", () => {
+    const changed = { type: "system", subtype: "commands_changed", commands: [
+      { name: "compact", description: "Compact the context", argumentHint: "", builtin: true },
+      { name: "gsd:help", description: "Help", argumentHint: "", plugin: "gsd" },
+      { name: "brief", description: "Write a brief (user)", argumentHint: "" },
+      { description: "no name" },
+    ] };
+    expect(listedCommands(changed)).toEqual([
+      { name: "compact", description: "Compact the context", builtin: true, plugin: false },
+      { name: "gsd:help", description: "Help", builtin: false, plugin: true },
+      { name: "brief", description: "Write a brief (user)", builtin: false, plugin: false },
+    ]);
+    expect(listedCommands({ type: "system", subtype: "init", slash_commands: ["compact", 7, "review"] })).toEqual([{ name: "compact" }, { name: "review" }]);
+    expect(listedCommands({ type: "system", subtype: "status" })).toBeNull();
+    expect(listedCommands({ type: "assistant", subtype: "init", slash_commands: [] })).toBeNull();
+  });
+
+  it("groups them as the menu does: Claude Code's own, plugins, and the user's by the files on disk", () => {
+    const home = temp("commands-home-");
+    const cwd = temp("commands-project-");
+    mkdirSync(join(home, ".claude", "commands"), { recursive: true });
+    writeFileSync(join(home, ".claude", "commands", "deploy.md"), "---\ndescription: Deploy safely\n---\n");
+    const commands = sessionCommands([
+      { name: "deploy" }, { name: "brief", description: "Write a brief (user)" }, { name: "gsd:help", plugin: true },
+      { name: "compact", description: "Compact the context", builtin: true }, { name: "compact", description: "A user's compact" },
+      { name: "__internal", builtin: true },
+    ], cwd, home);
+    expect(commands).toEqual([
+      { name: "brief", description: "Write a brief", source: "skill" },
+      { name: "compact", description: "Compact the context", source: "builtin" },
+      { name: "deploy", description: "Deploy safely", source: "user" },
+      { name: "gsd:help", description: "Run /gsd:help", source: "plugin" },
+    ]);
   });
 });

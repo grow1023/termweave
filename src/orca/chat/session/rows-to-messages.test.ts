@@ -157,3 +157,38 @@ describe("currentHold", () => {
     expect(currentHold([status("x", "compacted")])).toBeNull();
   });
 });
+
+describe("sub-agent calls", () => {
+  const agent = (id: string, state: "running" | "completed" | "failed", extra: Record<string, unknown> = {}) =>
+    tool(id, state, { name: "Agent", summary: "Count files", input: bounded('{"description":"Count files"}'), ...extra });
+  const calls = (messages: ReturnType<typeof rowsToMessages>) => messages.flatMap((m) => m.blocks).filter((b) => b.type === "tool-call");
+
+  test("an Agent call is one row with its sub-agent's calls and their results under it", () => {
+    const messages = rowsToMessages([
+      agent("a1", "completed"), tool("g1", "completed", { parentCallId: "call-a1" }), tool("g2", "running", { parentCallId: "call-a1" }),
+    ], t);
+    const top = calls(messages);
+    expect(top.map((b) => b.callId)).toEqual(["call-a1"]);
+    const sub = top[0]!.subagent!;
+    expect(sub.state).toBe("completed");
+    expect(sub.calls.map((b) => [b.type, "callId" in b ? b.callId : null])).toEqual([["tool-call", "call-g1"], ["tool-result", "call-g1"], ["tool-call", "call-g2"]]);
+  });
+
+  test("the task frames' state wins over the call's: a background sub-agent runs on after its call answered", () => {
+    const state = (extra: Record<string, unknown>, callState: "running" | "completed" | "failed" = "completed") =>
+      calls(rowsToMessages([agent("a1", callState, extra)], t))[0]!.subagent!.state;
+    expect(state({ subagent: "running" })).toBe("running");
+    expect(state({ subagent: "completed" })).toBe("completed");
+    expect(state({ subagent: "failed" })).toBe("failed");
+    expect(state({ subagent: "stopped" })).toBe("stopped");
+    expect(state({ subagent: "running", endedAs: "interrupted" }, "failed")).toBe("stopped");
+    // no task frames: the call's own state stands in
+    expect(state({}, "running")).toBe("running");
+    expect(state({}, "failed")).toBe("failed");
+    expect(state({})).toBe("completed");
+  });
+
+  test("a call that is not a sub-agent's carries no sub-agent", () => {
+    expect(calls(rowsToMessages([tool("b1", "completed")], t))[0]!.subagent).toBeUndefined();
+  });
+});

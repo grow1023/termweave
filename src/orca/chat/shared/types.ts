@@ -35,7 +35,14 @@ export interface NativeChatToolCallBlock {
   exitCode?: number;
   durationMs?: number;
   skill?: SkillActivity;
+  /**
+   * TermWeave: a session bot's Task/Agent call. Its sub-agent's state (which outlives the call when it
+   * runs in the background) and the sub-agent's own calls, as tool-call and tool-result blocks.
+   */
+  subagent?: { state: NativeChatSubagentState; calls: NativeChatBlock[] };
 }
+
+export type NativeChatSubagentState = "running" | "completed" | "failed" | "stopped";
 
 export interface NativeChatImageRefBlock {
   type: "image-ref";

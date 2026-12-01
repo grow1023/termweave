@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 
 import type { BotChatStatus, JournalRow, JournalStatus, MessageFrom, PromptAnswer, QueuedMessage, Submission, BotEffort, BotModelOption } from "../../../shared/bots/chat.ts";
 import type { Bot } from "../../../shared/bots/types.ts";
+import { listedCommands, type ListedCommand } from "../../commands.ts";
 import { BotError } from "../runtime.ts";
 import { openClaudeConnection, type ClaudeConnection } from "./connection.ts";
 import { HOST_LIMITS, type ChatPage, type HostLimits, type OpenConnection, type SendState, type SessionHostDeps } from "./host-types.ts";
@@ -31,6 +32,10 @@ export class BotSessionHost {
   private lives: ReadonlyMap<string, Live> = new Map();
   private failures: ReadonlyMap<string, readonly number[]> = new Map();
   private stopped: ReadonlySet<string> = new Set();
+  /** freeSlot's turns, one after another */
+  private slotQueue: Promise<void> = Promise.resolve();
+  /** starts that got a slot and are still opening: they hold it. A start still in the queue holds none. */
+  private admitted: ReadonlySet<string> = new Set();
   private readonly clock: TranslatorClock;
   private readonly limits: HostLimits;
   private readonly open: OpenConnection;
@@ -178,6 +183,9 @@ export class BotSessionHost {
   }
   private knownModels: BotModelOption[] | null = null;
 
+  /** The slash commands the bot's session last listed; null before its first start in this server. */
+  commands(botId: string): readonly ListedCommand[] | null { return this.lives.get(botId)?.commands ?? null; }
+
   page(botId: string, req: Parameters<BotJournal["page"]>[1]): ChatPage {
     const live = this.liveFor(botId);
     return { ...this.deps.journal.page(live.sessionId, req), status: this.status(botId), queued: this.deps.journal.queued(live.sessionId) };
@@ -254,7 +262,10 @@ export class BotSessionHost {
     if (live.opening !== null) return live.opening;
     if (this.stopped.has(bot.id)) throw new BotError("session_stopped", "this bot's Claude failed to start; send it a message or change a setting to try again");
     live.opening = this.start(bot, live);
-    try { return await live.opening; } finally { live.opening = null; }
+    try { return await live.opening; } finally {
+      live.opening = null;
+      this.admitted = new Set([...this.admitted].filter((id) => id !== bot.id));
+    }
   }
 
   private async start(bot: Bot, live: Live): Promise<ClaudeConnection> {
@@ -295,13 +306,29 @@ export class BotSessionHost {
     }
   }
 
-  /** Room for one more session: the idle one used longest ago closes, or the start waits. */
-  private async freeSlot(botId: string): Promise<void> {
-    const open = [...this.lives.values()].filter((live) => live.botId !== botId && (live.conn !== null || live.opening !== null));
-    if (open.length < this.limits.maxLive) return;
-    const idle = open.filter((live) => live.conn !== null && !busy(live)).sort((a, b) => a.lastUsed - b.lastUsed)[0];
-    if (idle === undefined) throw new BotError("no_slot", `${this.limits.maxLive} bot chats are busy`);
-    await this.close(idle.botId);
+  /**
+   * Room for one more session: the idle one used longest ago closes, or the start waits. One start at a time:
+   * two starts that arrived together both picked the same idle session and both went, five live with a cap of
+   * four (measured 2026-12-02). Each round closes one idle session until there is room. An open session or an
+   * admitted start holds a slot; a start that waits behind this one in the queue does not, or each would wait on the other.
+   */
+  private freeSlot(botId: string): Promise<void> {
+    const turn = this.slotQueue.then(() => this.makeRoom(botId));
+    this.slotQueue = turn.catch(() => {});
+    return turn;
+  }
+
+  private async makeRoom(botId: string): Promise<void> {
+    for (;;) {
+      const open = [...this.lives.values()].filter((live) => live.botId !== botId && (live.conn !== null || this.admitted.has(live.botId)));
+      if (open.length < this.limits.maxLive) {
+        this.admitted = new Set([...this.admitted, botId]);
+        return;
+      }
+      const idle = open.filter((live) => live.conn !== null && !busy(live)).sort((a, b) => a.lastUsed - b.lastUsed)[0];
+      if (idle === undefined) throw new BotError("no_slot", `${this.limits.maxLive} bot chats are busy`);
+      await this.close(idle.botId);
+    }
   }
 
   /** Prompt rows an earlier process left pending: nothing can answer them now. */
@@ -429,6 +456,11 @@ export class BotSessionHost {
   private frame(live: Live, generation: number, frame: Record<string, unknown>): void {
     const translator = live.translator;
     if (generation !== live.generation || translator === null) return;
+    // the full list (commands_changed) stands until a newer one; init's bare names only fill an empty menu,
+    // and init (every turn) asks the session for the full list: a resumed session sends no commands_changed
+    const listed = listedCommands(frame);
+    if (listed !== null && (frame["subtype"] !== "init" || live.commands === null)) live.commands = listed;
+    if (frame["subtype"] === "init") void this.askCommands(live, generation);
     if (frame["type"] === "command_lifecycle" && typeof frame["command_uuid"] === "string") this.lifecycle(live, frame["command_uuid"], frame["state"]);
     // a resume refused for its mode: the next start (the owner's next message) runs in that mode
     if (frame["type"] === "result" && codeModeResumeRefusal(resultText(frame)) && this.deps.store.bot(live.botId)?.codeMode !== true) {
@@ -452,6 +484,14 @@ export class BotSessionHost {
       void this.drain(live.botId);
       void this.retryWaiting(live.botId);
     }
+  }
+
+  /** The session's full command list; a failed ask keeps the list there is. */
+  private async askCommands(live: Live, generation: number): Promise<void> {
+    try {
+      const listed = await live.conn?.commands?.();
+      if (listed !== undefined && listed.length > 0 && generation === live.generation) live.commands = listed;
+    } catch { /* the names init gave stand */ }
   }
 
   private async permission(live: Live, generation: number, request: PermissionRequest): Promise<PermissionResult | null> {

@@ -8,6 +8,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import type { UUID } from "node:crypto";
 
 import type { BotEffort, BotModelOption } from "../../../shared/bots/chat.ts";
+import { toListedCommands, type ListedCommand } from "../../commands.ts";
 
 import type { CanUseTool, McpServerConfig, Options, PermissionMode, SDKControlInterruptResponse, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { BotError } from "../runtime.ts";
@@ -30,6 +31,8 @@ export interface ClaudeConnection {
   setEffort(effort: BotEffort | null): Promise<void>;
   /** the models this account can use, as Claude lists them */
   models(): Promise<BotModelOption[]>;
+  /** the slash commands this session has, as Claude lists them */
+  commands?(): Promise<ListedCommand[]>;
   /** ends the input, then stops the process group; resolves once no child is left */
   close(): Promise<void>;
   readonly exited: Promise<Error>;
@@ -57,6 +60,8 @@ export interface ClaudeLaunch {
   additionalDirectories?: string[];
   /** permission rules this session starts with (Claude Code's allow rules, e.g. `Bash(./tw-bot swarm:*)`): what they match runs without an approval card */
   allowedTools?: string[];
+  /** Claude Code's ask rules, passed through the SDK's `settings`: what they match always shows an approval card, even when an allow rule matches too */
+  askRules?: string[];
 }
 
 export interface ClaudeHandlers {
@@ -76,6 +81,7 @@ export interface QueryHandle extends AsyncIterable<SDKMessage> {
   setModel(model?: string): Promise<void>;
   applyFlagSettings(settings: { effortLevel?: BotEffort | null }): Promise<void>;
   supportedModels(): Promise<{ value: string; displayName: string; description: string; supportedEffortLevels?: BotEffort[] }[]>;
+  supportedCommands?(): Promise<unknown[]>;
 }
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => QueryHandle;
 
@@ -171,7 +177,7 @@ export function buildQueryOptions(launch: ClaudeLaunch, hooks: { spawn: NonNulla
     ...(launch.additionalDirectories ? { additionalDirectories: launch.additionalDirectories } : {}),
     ...(launch.allowedTools && launch.allowedTools.length > 0 ? { allowedTools: launch.allowedTools } : {}),
     // Code Mode is taken from the SDK's settings option only, not from the environment
-    ...(launch.codeMode ? { settings: { env: { [CODE_MODE_ENV]: "1" } } } : {}),
+    ...flagSettings(launch),
     // no request_user_dialog: TermWeave renders none
     supportedDialogKinds: [],
     // Claude echoes each user message when it takes it: the host learns a queued message started
@@ -185,6 +191,13 @@ export function buildQueryOptions(launch: ClaudeLaunch, hooks: { spawn: NonNulla
     spawnClaudeCodeProcess: hooks.spawn,
     canUseTool: hooks.canUseTool,
   };
+}
+
+/** The SDK's `settings` option: Code Mode's env and the session's ask rules, when there are any. */
+function flagSettings(launch: ClaudeLaunch): Pick<Options, "settings"> {
+  const ask = launch.askRules ?? [];
+  if (!launch.codeMode && ask.length === 0) return {};
+  return { settings: { ...(launch.codeMode ? { env: { [CODE_MODE_ENV]: "1" } } : {}), ...(ask.length > 0 ? { permissions: { ask } } : {}) } };
 }
 
 /** Every request reaches the host; no answer, or a failing host, is a deny the model can read. */
@@ -317,6 +330,10 @@ export async function openClaudeConnection(launch: ClaudeLaunch, handlers: Claud
         value: model.value, label: model.displayName, description: model.description,
         ...(model.supportedEffortLevels ? { efforts: model.supportedEffortLevels } : {}),
       }));
+    },
+    async commands() {
+      if (finished) throw new BotError("session_closed", "this chat session has ended");
+      return toListedCommands((await q.supportedCommands?.()) ?? []);
     },
     close() {
       closing ??= (async () => {

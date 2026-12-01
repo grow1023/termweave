@@ -16,12 +16,27 @@ export function isLabelledNotice(block: NativeChatTextBlock): block is LabelledN
 }
 
 /**
+ * Where unlabelled TermWeave mail came from, read off the fixed opening that server/bots/runtime.ts
+ * writes. Decision: runtime mail is stored with `label: null` (its tests pin that), and its first words
+ * are TermWeave's own, never the model's, so they name the source as surely as a label would.
+ */
+function mailSource(text: string, t: Translate): string | null {
+  if (text.startsWith("[TermWeave schedule]")) return t("Automation run");
+  if (text.startsWith("[TermWeave] Worker ")) return t("Worker report");
+  if (/^\[TermWeave\] Your owner .*\bitem #\d+/.test(text)) return t("Item update");
+  if (text.startsWith("[TermWeave] You were just created")) return t("New bot");
+  return null;
+}
+
+/**
  * The notice row's label. Decision: the pane chat's notices keep Orca's "Background result delivered";
- * TermWeave mail shows its own label as plain text (it is data, never a translation key), and mail
- * without a label shows a neutral one.
+ * TermWeave mail shows its own label as plain text (it is data, never a translation key) bar the swarm's
+ * fixed `swarm`, unlabelled mail shows where it came from, and anything else a neutral label.
  */
 export function noticeLabel(block: NativeChatTextBlock, t: Translate): string {
   if (!isLabelledNotice(block)) return t("Background result delivered");
   const own = block.noticeLabel?.trim() ?? "";
-  return own === "" ? t("TermWeave message") : own;
+  if (own === "swarm") return t("Swarm");
+  if (own !== "") return own;
+  return mailSource(block.text, t) ?? t("TermWeave message");
 }

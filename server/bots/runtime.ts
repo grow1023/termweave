@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
-import type { AgentStatus, SessionSnapshot } from "../../shared/protocol.ts";
+import type { AgentStatus, SessionSnapshot, SlashCommand } from "../../shared/protocol.ts";
 import { nextRunAfter, validateBotSchedule } from "../../shared/bots/schedule/index.ts";
 import { CLAUDE_MODEL_ALIASES, newestModelsOnly, type BotChatStatus, type BotEffort, type BotModelOption, type BotPermissionMode, type MessageFrom } from "../../shared/bots/chat.ts";
 import { APPROVE, DENY, type Bot, type BotAgent, type BotRuntimeKind, type BotAutomation, type BotItem, type BotPaneAction, type BotPaneEntry, type BotSchedule, type BotWorker } from "../../shared/bots/types.ts";
 import { randomBotAvatar } from "../../shared/bots/avatar.ts";
+import { paneCommands, sessionCommands } from "../commands.ts";
 import { buildBotInstructions, workerPrompt } from "./preamble.ts";
 import type { BotSessionHost } from "./session/session.ts";
 import type { BotStore } from "./store.ts";
@@ -208,6 +209,19 @@ export class BotRuntime {
     const bot = this.mustBot(id);
     if (bot.agent !== "claude") return [];
     return newestModelsOnly((await this.deps.sessions?.models(bot.id)) ?? [...CLAUDE_MODEL_ALIASES]);
+  }
+
+  /**
+   * A session bot's slash commands: what its Claude session listed. Decision: before the session first
+   * starts in this server there is no list yet, so the menu offers the commands and skills Claude loads
+   * from disk for the bot's home, without built-ins (the terminal's built-in list holds commands a
+   * session does not have); the session's own list replaces it from its first start.
+   */
+  commands(id: string): SlashCommand[] {
+    const bot = this.mustBot(id);
+    if (bot.runtime !== "session") throw new BotError("not_session_bot", "this bot runs in a terminal, not as a chat session");
+    const listed = this.deps.sessions?.commands(bot.id) ?? null;
+    return listed === null ? paneCommands("claude", bot.home).filter((command) => command.source !== "builtin") : sessionCommands(listed, bot.home);
   }
 
   /** Each session bot's chat status, for GET /api/bots. */

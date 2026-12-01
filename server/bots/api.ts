@@ -180,6 +180,8 @@ export async function handleBotsRequest(request: Request, pathname: string, runt
   }
   if (request.method === "POST" && section === "stop" && key === undefined) return answer(() => runtime.stopTurn(botId));
   if (request.method === "GET" && section === "models" && key === undefined) return answer(async () => ({ models: await runtime.models(botId) }));
+  // the slash commands of a session bot's Claude, for its chat's `/` menu
+  if (request.method === "GET" && section === "commands" && key === undefined) return answer(() => ({ commands: runtime.commands(botId) }));
   if (request.method === "POST" && section === "prompts" && key !== undefined && parts.length === 3) {
     if (!sessions || store.bot(botId)?.runtime !== "session") return badRequest("not_session_bot", "this bot has no chat session");
     let itemId: string;

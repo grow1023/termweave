@@ -6,7 +6,7 @@ import {
 } from "./translate/frames.ts";
 import { answerFits, promptBody, promptItemId, storedAnswer } from "./translate/prompts.ts";
 import { Streams } from "./translate/stream.ts";
-import { settleRunningTools, toolResults, toolUse } from "./translate/tools.ts";
+import { settleRunningTools, subagentState, toolResults, toolUse } from "./translate/tools.ts";
 
 export type { TranslatorClock } from "./translate/context.ts";
 
@@ -65,6 +65,8 @@ class FrameTranslator implements Translator {
   private live: LiveState = null;
   private interruptAsked = false;
   private model: string | null = null;
+  /** calls whose sub-agent Claude said started and has not said ended: a process end stops them */
+  private subagents: ReadonlySet<string> = new Set();
   private readonly sessionFacts: SessionFacts = { claudeSessionId: null, model: null, leafUuid: null };
   private readonly ctx: WriteContext;
   private readonly streams: Streams;
@@ -114,6 +116,8 @@ class FrameTranslator implements Translator {
       if (state !== "running" && state !== "requires_action" && state !== "idle") return;
       this.live = state;
       if (state === "idle" && this.turn !== null) this.closeTurn({ state: "completed" }, at);
+    } else if (subtype === "task_started" || subtype === "task_notification") {
+      this.subagent(frame, at);
     } else if (subtype === "compact_boundary") {
       this.ctx.write(`status:compact:${str(frame.uuid) ?? at}`, status("The conversation was compacted to fit Claude's context.", "info", "compacted"), at, this.currentTurnId);
     } else if (subtype === "api_retry") {
@@ -208,6 +212,16 @@ class FrameTranslator implements Translator {
     this.ctx.write(`status:rate:${this.currentTurnId ?? "none"}`, status(`Claude's usage limit is reached.${when}`, "error", "usage_limit"), at, this.currentTurnId);
   }
 
+  /** A sub-agent started or ended (foreground and background alike): its Task/Agent call row says so. */
+  private subagent(frame: Obj, at: number): void {
+    const callId = str(frame.tool_use_id);
+    if (callId === undefined) return;
+    const status = str(frame.status);
+    const state = frame.subtype === "task_started" ? "running" : status === "completed" || status === "failed" || status === "stopped" ? status : undefined;
+    if (state === undefined || !subagentState(this.ctx, callId, state, at)) return;
+    this.subagents = new Set([...this.subagents].filter((id) => id !== callId).concat(state === "running" ? [callId] : []));
+  }
+
   private leaf(uuid: string): void {
     if (this.sessionFacts.leafUuid === uuid) return;
     this.sessionFacts.leafUuid = uuid;
@@ -267,6 +281,9 @@ class FrameTranslator implements Translator {
     const endedAs = reason === "closed" ? "interrupted" : "unverifiable";
     if (this.turn !== null) this.closeTurn({ state: endedAs }, observedAt);
     this.streams.finishAll(observedAt);
+    // a sub-agent still running (a background one outlives its call) ends with the process
+    for (const callId of this.subagents) subagentState(this.ctx, callId, "stopped", observedAt);
+    this.subagents = new Set();
     // rows an earlier process left open (a crash before this one started) settle too
     for (const row of this.ctx.journal.running(this.ctx.sessionId)) {
       const body = row.body;

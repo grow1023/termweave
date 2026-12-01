@@ -242,3 +242,25 @@ test("session_state idle settles a turn that got no result", () => {
   expect(body("turn:u1")).toMatchObject({ state: "completed" });
   expect((body("turn:u1") as { outcome?: string }).outcome).toBeUndefined();
 });
+
+test("a sub-agent's task frames mark its Agent call: running, then how it ended, even after the call answered", () => {
+  const task = (subtype: "task_started" | "task_notification", callId: string, status?: string) =>
+    ({ type: "system", subtype, session_id: f.SESSION, task_id: `task-${callId}`, tool_use_id: callId, ...(status ? { status } : {}) });
+  send("u1", "count");
+  feed([f.replay("u1", "count"), f.assistant("m1", "a1", [f.toolUseBlock("call-a", "Agent", { description: "Count files" })]), task("task_started", "call-a")]);
+  expect(body("tool:call-a")).toMatchObject({ state: "running", subagent: "running" });
+  // a background sub-agent: its call answers at once, the sub-agent runs on
+  feed([f.toolResult("call-a", "Async agent launched successfully.")]);
+  expect(body("tool:call-a")).toMatchObject({ state: "completed", subagent: "running" });
+  // a repeated assistant frame keeps the sub-agent's state
+  feed([{ ...f.assistant("m2", "a2", [f.toolUseBlock("call-b", "Agent", { description: "Again" })]) }, task("task_started", "call-b"),
+    f.assistant("m2", "a2", [f.toolUseBlock("call-b", "Agent", { description: "Again" })])]);
+  expect(body("tool:call-b")).toMatchObject({ state: "running", subagent: "running" });
+  feed([task("task_notification", "call-a", "failed"), task("task_notification", "call-x", "completed")]);
+  expect(body("tool:call-a")).toMatchObject({ subagent: "failed" });
+  expect(body("tool:call-x")).toBeUndefined();
+  // the process ends: a sub-agent still running stops with it
+  tr.ended("closed", 5);
+  expect(body("tool:call-b")).toMatchObject({ subagent: "stopped" });
+  expect(body("tool:call-a")).toMatchObject({ subagent: "failed" });
+});

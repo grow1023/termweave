@@ -2,6 +2,7 @@
 // screens themselves are Orca's; this file stands where Orca's store and runtime RPC stood.
 import type { BotChatStatus, BotEffort, BotModelOption, BotPermissionMode, JournalDirection, JournalPage, PromptAnswer, QueuedMessage } from "../../../shared/bots/chat.ts";
 import type { Bot, BotAgent, BotAutomation, BotItem, BotRuntimeKind } from "../../../shared/bots/types.ts";
+import type { SlashCommand } from "../../../shared/protocol.ts";
 import { base64FromBytes } from "../../lib/api.ts";
 import { reloadBots } from "../../lib/bots.ts";
 import type { Translate } from "../../lib/i18n.ts";
@@ -122,6 +123,8 @@ export const botsApi = {
   /** pane to session needs the bot's terminal running; the server can refuse with its reason */
   setRuntime: (botId: string, runtime: BotRuntimeKind) => call<Bot>("PATCH", `/${botId}`, { runtime }),
   setPermissionMode: (botId: string, mode: BotPermissionMode) => call<Bot>("PATCH", `/${botId}`, { permissionMode: mode }),
+  /** a session bot's slash commands: what its Claude session listed */
+  commands: async (botId: string) => (await call<{ commands: SlashCommand[] }>("GET", `/${botId}/commands`)).commands,
   /** the models the bot can run on */
   models: async (botId: string) => (await call<{ models: BotModelOption[] }>("GET", `/${botId}/models`)).models,
   /** null: back to the default; the bots view is read again so the chip shows the new choice */

@@ -40,8 +40,10 @@ import { MicButton, VoiceRecordingPill, useDictation } from "./VoiceInput.tsx";
 import { useT } from "../lib/i18n.ts";
 
 export interface ComposerProps {
-  /** false: no slash or @ lists (a chat with no pane routes, such as a session bot's) */
+  /** false: no slash or @ lists from the pane routes (a chat with no pane, such as a session bot's) */
   completions?: boolean;
+  /** the slash commands of a chat with no pane, given by that chat (a session bot's: what its session listed); the pane's list otherwise */
+  commands?: readonly SlashCommand[];
   connected: boolean;
   paneId: string;
   /** false: appearing must not take the keyboard (App switched to this pane on its own) */
@@ -259,6 +261,7 @@ export function Composer({
   onUploadImage,
   renderFrame,
   completions = true,
+  commands: givenCommands,
 }: ComposerProps) {
   const t = useT();
   const machineId = useMachineId();
@@ -283,7 +286,8 @@ export function Composer({
   const [caret, setCaret] = useState(text.length);
   const textRef = useRef(text);
   const caretRef = useRef(caret);
-  const [commands, setCommands] = useState<SlashCommand[]>([]);
+  const [paneCommandList, setCommands] = useState<readonly SlashCommand[]>([]);
+  const commands = givenCommands ?? paneCommandList;
   const [files, setFiles] = useState<string[]>([]);
   const [slashUsage, setSlashUsage] = useState<Record<string, number>>(readSlashUsage);
   const [selectedIndex, setSelectedIndex] = useState(0);

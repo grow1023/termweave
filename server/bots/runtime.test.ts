@@ -414,4 +414,13 @@ describe("bots", () => {
     expect((await http("PATCH", `/api/bots/${made.id}`, { permissionMode: "full-access" })).status).toBe(400);
     expect(await (await http("POST", `/api/bots/${made.id}/stop`)).json()).toEqual({ cancelled: true });
   });
+
+  it("serves a session bot's slash commands: none built in before its session lists them; a terminal bot has none", async () => {
+    const { runtime, http, bot } = setup();
+    const made = await runtime.createBot({ name: "Slashy", agent: "claude", purpose: "x", repo: null, runtime: "session", greeting: null });
+    const before = await (await http("GET", `/api/bots/${made.id}/commands`)).json() as { commands: { source: string }[] };
+    expect(before.commands.every((command) => command.source !== "builtin")).toBeTrue();
+    const terminal = await bot("Termy");
+    expect((await http("GET", `/api/bots/${terminal.id}/commands`)).status).toBe(400);
+  });
 });

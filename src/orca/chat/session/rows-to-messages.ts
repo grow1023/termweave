@@ -6,7 +6,8 @@ import { stripCompanionContext } from "../../../../shared/companion.ts";
 import type { JournalApproval, JournalQuestion, JournalRow, JournalToolCall, JournalTurn } from "../../../../shared/bots/chat.ts";
 import type { Translate } from "../../../lib/i18n.ts";
 import { mcpIdentity, parseToolInput } from "../adapter/turns-to-messages.ts";
-import type { NativeChatBlock, NativeChatMessage, NativeChatRole, NativeChatTextPresentation } from "../shared/index.ts";
+import type { NativeChatBlock, NativeChatMessage, NativeChatRole, NativeChatSubagentState, NativeChatTextPresentation } from "../shared/index.ts";
+import { nativeChatToolCategory } from "../tools/lib/tool-icon.ts";
 import type { LabelledNoticeBlock } from "../transcript/notice-label.ts";
 
 /** A message being built; `blocks` is replaced, never pushed to. */
@@ -39,12 +40,36 @@ function mailDraft(row: JournalRow, label: string | null, text: string): Draft {
   return { id: row.itemId, role: "system", blocks: [block], timestamp: row.observedAt, turnKey: turnKeyOf(row) };
 }
 
-/** How many calls a sub-agent made under each parent call, by the parent's callId. */
-export function childCallCounts(rows: readonly JournalRow[]): ReadonlyMap<string, number> {
-  return rows.reduce((counts, row) => {
+/** The calls a sub-agent made under each parent call, by the parent's callId, in drawing order. */
+function childCalls(rows: readonly JournalRow[]): ReadonlyMap<string, readonly JournalToolCall[]> {
+  return rows.reduce((calls, row) => {
     const parent = row.body.kind === "tool-call" ? row.body.parentCallId : undefined;
-    return parent === undefined ? counts : new Map(counts).set(parent, (counts.get(parent) ?? 0) + 1);
-  }, new Map<string, number>());
+    return parent === undefined || row.body.kind !== "tool-call" ? calls : new Map(calls).set(parent, [...(calls.get(parent) ?? []), row.body]);
+  }, new Map<string, readonly JournalToolCall[]>());
+}
+
+/**
+ * A sub-agent's state. Decision: Claude's task frames win when the journal has them, since a background
+ * sub-agent's call answers at once and the sub-agent runs on; one a stopped turn left running reads as
+ * stopped; without task frames the call's own state stands in for the sub-agent's.
+ */
+export function subagentState(body: JournalToolCall): NativeChatSubagentState {
+  const failed = body.state === "failed" || body.isError === true;
+  if (body.subagent === "running" && body.endedAs !== undefined) return "stopped";
+  if (body.subagent !== undefined) return body.subagent === "completed" && failed ? "failed" : body.subagent;
+  if (body.state === "running") return "running";
+  return failed || body.endedAs !== undefined ? "failed" : "completed";
+}
+
+/** A call's blocks with its sub-agent's calls hung under it, when it ran one (they are not rows of their own). */
+function callBlocks(body: JournalToolCall, t: Translate, children: ReadonlyMap<string, readonly JournalToolCall[]>): NativeChatBlock[] {
+  const kids = children.get(body.callId) ?? [];
+  const blocks = toolBlocks(body, t, kids.length);
+  const [call, ...result] = blocks;
+  const isSubagent = kids.length > 0 || body.subagent !== undefined || nativeChatToolCategory(body.name) === "subAgentActivity";
+  if (!isSubagent || call?.type !== "tool-call") return blocks;
+  const calls = kids.flatMap((kid) => callBlocks(kid, t, children));
+  return [{ ...call, subagent: { state: subagentState(body), calls } }, ...result];
 }
 
 /** The faint suffix of a call with sub-agent calls under it; "" for none. */
@@ -141,7 +166,7 @@ function appendAssistant(drafts: Draft[], row: JournalRow, kind: "text" | "tool"
 }
 
 /** The drafts one row adds. Turn rows add none here: `closeTurns` places what they say. */
-function addRow(drafts: Draft[], row: JournalRow, t: Translate, children: ReadonlyMap<string, number>): Draft[] {
+function addRow(drafts: Draft[], row: JournalRow, t: Translate, children: ReadonlyMap<string, readonly JournalToolCall[]>): Draft[] {
   const body = row.body;
   switch (body.kind) {
     case "message": {
@@ -157,8 +182,8 @@ function addRow(drafts: Draft[], row: JournalRow, t: Translate, children: Readon
       return appendAssistant(drafts, row, "text", [{ type: "text", text: body.text }]);
     }
     case "tool-call":
-      // a subagent's calls stay inside its Task call, counted there; the tool run has no nesting to show them in
-      return body.parentCallId !== undefined ? drafts : appendAssistant(drafts, row, "tool", toolBlocks(body, t, children.get(body.callId) ?? 0));
+      // a subagent's calls stay inside its Task call, counted there and drawn under it
+      return body.parentCallId !== undefined ? drafts : appendAssistant(drafts, row, "tool", callBlocks(body, t, children));
     case "approval":
     case "question": {
       const line = settledPromptLine(body, t);
@@ -222,7 +247,7 @@ function finish(drafts: readonly Draft[], ends: ReadonlyMap<string, number>): Na
 /** Every loaded row as chat messages, in drawing order. Ids are the journal's item ids, so they never move. */
 export function rowsToMessages(rows: Iterable<JournalRow>, t: Translate): NativeChatMessage[] {
   const ordered = orderedRows(rows);
-  const children = childCallCounts(ordered);
+  const children = childCalls(ordered);
   const drafts = ordered.reduce<Draft[]>((all, row) => addRow(all, row, t, children), []);
   return finish(closeTurns(drafts, ordered, t), turnEnds(ordered));
 }

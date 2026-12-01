@@ -19,6 +19,8 @@ export function toolUse(ctx: WriteContext, block: Obj, parentCallId: string | un
     kind: "tool-call", name, callId, summary: toolSummary(name, input),
     input: bound(pretty(input), TOOL_OUTPUT_MAX_BYTES), state: "running",
     ...(parentCallId !== undefined ? { parentCallId } : {}),
+    // a repeated frame keeps what the task frames already said of its sub-agent
+    ...(existing?.body.kind === "tool-call" && existing.body.subagent !== undefined ? { subagent: existing.body.subagent } : {}),
   };
   ctx.write(toolItemId(callId), body, at, ctx.turnId());
 }
@@ -39,6 +41,14 @@ export function toolResults(ctx: WriteContext, content: unknown, at: number): vo
     };
     ctx.write(row.itemId, body, at);
   }
+}
+
+/** The sub-agent state on the call that started it; false when this chat never saw that call. */
+export function subagentState(ctx: WriteContext, callId: string, state: NonNullable<JournalToolCall["subagent"]>, at: number): boolean {
+  const row = ctx.journal.row(ctx.sessionId, toolItemId(callId));
+  if (row === null || row.body.kind !== "tool-call") return false;
+  if (row.body.subagent !== state) ctx.write(row.itemId, { ...row.body, subagent: state }, at);
+  return true;
 }
 
 /** Calls of a turn that never answered, settled as failed with why they stopped. */

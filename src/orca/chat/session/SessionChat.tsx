@@ -1,10 +1,10 @@
 // From stablyai/orca (MIT, Copyright (c) 2026 Lovecast Inc.), src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
 // and NativeChatDock.tsx (the column: transcript, dock, prompt card, queue, composer), as src/orca/chat/OrcaChat.tsx
 // composes it; adapted for TermWeave. The chat of a bot that runs as a session (no terminal), drawn from its journal.
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { BotChatStatus } from "../../../../shared/bots/chat.ts";
-import type { AgentStatus } from "../../../../shared/protocol.ts";
+import type { AgentStatus, SlashCommand } from "../../../../shared/protocol.ts";
 import { useT, type Translate } from "../../../lib/i18n.ts";
 import { useSettings } from "../../../lib/settings.ts";
 import { BotAvatar } from "../../bots/BotAvatar.tsx";
@@ -104,6 +104,23 @@ function StatusLines({ connected, status, hold, stopError }: { connected: boolea
   );
 }
 
+/**
+ * The `/` menu of a bot's chat: what its Claude session listed (GET /api/bots/<id>/commands). Read again
+ * whenever the chat's status moves, so a list the session gives at its start (or changes mid-session)
+ * reaches a chat that was already open. A chat that is not a bot's (the companion) has no menu.
+ */
+function useBotCommands(botId: string, isBot: boolean, status: BotChatStatus | null): readonly SlashCommand[] {
+  const [commands, setCommands] = useState<readonly SlashCommand[]>([]);
+  useEffect(() => {
+    if (!isBot) { setCommands([]); return; }
+    let live = true;
+    // a failed read keeps the last list: the menu is a convenience, and typing a command still works
+    botsApi.commands(botId).then((next) => { if (live) setCommands(next); }, () => {});
+    return () => { live = false; };
+  }, [botId, isBot, status]);
+  return commands;
+}
+
 /** Fills its parent (`absolute inset-0` inside a positioned box, as OrcaChat does). */
 export function SessionChat({ botId, readOnly, connected, emptyText, className, modelControl, attachFiles = false }: SessionChatProps) {
   const t = useT();
@@ -129,6 +146,7 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
     try { return await botsApi.uploadImage(botId, file); } catch (error) { throw new Error(botErrorText(error, t)); }
   }, [attachFiles, botId, t]);
   const name = bot.context?.bot.name ?? "";
+  const commands = useBotCommands(botId, bot.context !== null, session.status);
   // the owner's own message is at the end: sending goes there, as the pane chat does on a send
   const { send } = session;
   const onSend = useCallback((text: string) => {
@@ -148,12 +166,12 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
           <StatusLines connected={connected} status={session.status} hold={session.hold} stopError={session.stopError} />
           {bot.dock}
           <SessionPromptSlot prompts={session.prompts} readOnly={readOnly} answer={session.answer} />
-          <SessionQueue entries={session.queue} tools={readOnly ? null : { sendNow: session.sendNow, edit: session.editQueued }} />
+          <SessionQueue entries={session.queue} cardWaits={session.prompts.length > 0} tools={readOnly ? null : { sendNow: session.sendNow, edit: session.editQueued }} />
           {readOnly ? null : (
             <div className="session-chat-composer contents">
               {/* drafts are kept per bot: the composer keys them by this id */}
               <OrcaComposer paneId={`bot:${botId}`} connected={connected} agent="claude" agentStatus={agentStatus}
-                attach={attachFiles} completions={false}
+                attach={attachFiles} completions={false} commands={commands}
                 modelControl={bot.context ? (running) => <BotModelPicker bot={bot.context!.bot} readOnly={readOnly} running={running} /> : modelControl} onSend={onSend} onAbort={session.stop} onUploadImage={onUploadImage} />
             </div>
           )}

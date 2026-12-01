@@ -103,6 +103,8 @@ import { handleSwarmCli, handleSwarmRequest } from "./swarm/routes.ts";
 /** The one command a swarm member runs without asking: its own board tool, in its own home. */
 // Reading and posting only: `swarm add` starts new Claude sessions and `swarm remove` interrupts one, so those still ask the owner.
 const SWARM_CLI_RULES = ["status", "read", "post", "wait"].map((action) => `Bash(./tw-bot swarm ${action}:*)`);
+/** Ask rules win over allow rules, so these ask even where the bot home's `Bash(./tw-bot:*)` allow rule loads. */
+const SWARM_CLI_ASK_RULES = ["add", "remove"].map((action) => `Bash(./tw-bot swarm ${action}:*)`);
 
 const MAX_REPLAY_BYTES = 256 * 1024;
 /**
@@ -993,10 +995,12 @@ export function createServer(
     notify: (title, body, paneId, tag) => push.announce({ pane_id: paneId, title, body, tag }),
     paneLive: async (bot) => bot.paneId !== null && (await sessionSnapshot()).panes.some((pane) => pane.pane_id === bot.paneId),
     // A swarm member talks to its swarm through `./tw-bot swarm`: without these rules every board read and post
-    // waited on an approval card (seen with a real Claude; a bot home's own allow rule does not apply to a session).
-    // Nothing else is allowed by it: the member's other commands and edits still ask.
+    // waited on an approval card when the bot home was not a trusted folder. The home's own allow rule
+    // (`Bash(./tw-bot:*)`) does load when the home is trusted, also through a trusted parent such as the owner's
+    // home folder (measured 2026-12-02: `swarm add` then ran with no card). So `swarm add` and `swarm remove` get
+    // ask rules, which win over any allow rule. The member's other commands and edits still ask.
     launch: async (bot) => {
-      try { return (await swarms?.membership(bot.id)) ? { allowedTools: SWARM_CLI_RULES } : {}; } catch { return {}; }
+      try { return (await swarms?.membership(bot.id)) ? { allowedTools: SWARM_CLI_RULES, askRules: SWARM_CLI_ASK_RULES } : {}; } catch { return {}; }
     },
   });
   /** The project companion (server/companion.ts): a read-only session per project, apart from the bots */
