@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "604a8fa7b867fad5430077b6c176823365785177",
-  "reviewedHead": "078e4d16a97bd9ac3d2dae52efa297f381ac300b",
+  "baselineCommit": "078e4d16a97bd9ac3d2dae52efa297f381ac300b",
+  "reviewedHead": "8ed3514450b5dac3c82283b2b1faca0161af2ae7",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,28 +75,47 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "604a8fa7b867fad5430077b6c176823365785177",
+    "since": "078e4d16a97bd9ac3d2dae52efa297f381ac300b",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
       "server/bots/api.ts",
-      "server/bots/image.test.ts",
-      "server/paste.ts",
+      "server/bots/runtime.test.ts",
+      "server/bots/runtime.ts",
+      "server/bots/session/ask-rules.test.ts",
+      "server/bots/session/connection.ts",
+      "server/bots/session/live.ts",
+      "server/bots/session/session.test.ts",
+      "server/bots/session/session.ts",
+      "server/bots/session/slots.test.ts",
+      "server/bots/session/translate.test.ts",
+      "server/bots/session/translate.ts",
+      "server/bots/session/translate/tools.ts",
+      "server/commands.test.ts",
+      "server/commands.ts",
+      "server/index.ts",
+      "shared/bots/chat.ts",
       "shared/product.ts",
+      "src/components/Companion.css",
       "src/components/Composer.tsx",
-      "src/lib/api.ts",
       "src/lib/i18n.ja.ts",
       "src/lib/i18n.ko.ts",
       "src/lib/i18n.zh.ts",
-      "src/orca/bots/BotPage.tsx",
       "src/orca/bots/data.ts",
-      "src/orca/chat/composer/AttachmentChip.tsx",
-      "src/orca/chat/composer/OrcaComposer.tsx",
-      "src/orca/chat/session/SessionChat.tsx"
+      "src/orca/chat/session/SessionChat.tsx",
+      "src/orca/chat/session/SessionQueue.card.test.ts",
+      "src/orca/chat/session/SessionQueue.tsx",
+      "src/orca/chat/session/rows-to-messages.test.ts",
+      "src/orca/chat/session/rows-to-messages.ts",
+      "src/orca/chat/shared/types.ts",
+      "src/orca/chat/tools/ToolLine.test.ts",
+      "src/orca/chat/tools/ToolLine.tsx",
+      "src/orca/chat/transcript/notice-label.test.ts",
+      "src/orca/chat/transcript/notice-label.ts"
     ],
-    "summary": "Automated review for v0.3.85 by tools/public-release/auto_release.sh. 18 file(s) changed since 604a8fa7b867. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(bots): images and files attach in a session bot's chat"
+    "summary": "Automated review for v0.3.86 by tools/public-release/auto_release.sh. 37 file(s) changed since 078e4d16a97b. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(swarm): swarm add and remove ask the owner; the live-session cap holds when two starts meet\n- fix(companion): the message box stays in the window while a card waits, and a held message says so\n- feat(bots): slash menu, sub-agent rows and mail labels in a session bot's chat"
   },
   "readiness": {
     "verified": [
