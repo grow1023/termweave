@@ -1,4 +1,4 @@
-// A bot's picture file and the short age shown beside names; the pictures are TermWeave's own beasts of myth (src/assets/bot-beasts).
+// A bot's picture file and the short age shown beside names; the pictures are TermWeave's own beasts of myth and cute baby creatures of myth (src/assets/bot-beasts).
 
 import haetae from "../assets/bot-beasts/haetae.webp";
 import dragon from "../assets/bot-beasts/dragon.webp";
@@ -20,9 +20,22 @@ import jormungandr from "../assets/bot-beasts/jormungandr.webp";
 import thunderbird from "../assets/bot-beasts/thunderbird.webp";
 import manticore from "../assets/bot-beasts/manticore.webp";
 import cyclops from "../assets/bot-beasts/cyclops.webp";
+import dokkaebi from "../assets/bot-beasts/dokkaebi.webp";
+import unicorn from "../assets/bot-beasts/unicorn.webp";
+import yeti from "../assets/bot-beasts/yeti.webp";
+import merling from "../assets/bot-beasts/merling.webp";
+import tanuki from "../assets/bot-beasts/tanuki.webp";
+import kappa from "../assets/bot-beasts/kappa.webp";
+import jackalope from "../assets/bot-beasts/jackalope.webp";
+import selkie from "../assets/bot-beasts/selkie.webp";
+import cockatrice from "../assets/bot-beasts/cockatrice.webp";
+import baku from "../assets/bot-beasts/baku.webp";
 import type { BotMascotId } from "../../shared/bots/avatar.ts";
 
-const MASCOT_URLS: Record<BotMascotId, string> = { haetae, dragon, phoenix, kumiho, bulgasari, qilin, kraken, griffin, hydra, cerberus, minotaur, chimera, pegasus, basilisk, sphinx, fenrir, jormungandr, thunderbird, manticore, cyclops };
+const MASCOT_URLS: Record<BotMascotId, string> = {
+  haetae, dragon, phoenix, kumiho, bulgasari, qilin, kraken, griffin, hydra, cerberus, minotaur, chimera, pegasus, basilisk, sphinx, fenrir, jormungandr, thunderbird, manticore, cyclops,
+  dokkaebi, unicorn, yeti, merling, tanuki, kappa, jackalope, selkie, cockatrice, baku,
+};
 
 export function mascotSrc(id: BotMascotId): string {
   return MASCOT_URLS[id];

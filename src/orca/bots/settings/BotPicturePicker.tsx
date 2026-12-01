@@ -1,9 +1,9 @@
 // From stablyai/orca (MIT, Copyright (c) 2026 Lovecast Inc.), src/renderer/src/components/bots/BotPicturePicker.tsx, NewBotPictureButton.tsx, BotPictureButton.tsx and BotPictureLook.tsx; adapted for TermWeave.
-// The picture picker: TermWeave's twenty beasts of myth. No uploads, outfits, tile colours or generated faces.
+// The picture picker: TermWeave's twenty beasts of myth, then ten cute baby creatures of myth. No uploads, outfits, tile colours or generated faces.
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 
-import { BOT_MASCOT_IDS, botMascot, type BotMascotId } from "../../../../shared/bots/avatar.ts";
+import { BOT_CUTE_MASCOT_IDS, BOT_MASCOT_IDS, botMascot, type BotMascotId } from "../../../../shared/bots/avatar.ts";
 import { mascotSrc } from "../../../components/BotVisuals.tsx";
 import { useT } from "../../../lib/i18n.ts";
 import { cn } from "../../cn.ts";
@@ -15,7 +15,7 @@ export interface PictureChoice {
   avatar: string;
 }
 
-/** The beasts of myth; a pick is reported at once. */
+/** The beasts of myth, then the cute set, each under its own heading; a pick is reported at once. */
 export function PictureChoices({ value, onPick }: { value: PictureChoice; onPick: (next: PictureChoice) => void }) {
   const t = useT();
   const mascot = botMascot({ id: "", avatar: value.avatar });
@@ -41,26 +41,45 @@ export function PictureChoices({ value, onPick }: { value: PictureChoice; onPick
     case "thunderbird": return t("Thunderbird");
     case "manticore": return t("Manticore");
     case "cyclops": return t("Cyclops");
+    case "dokkaebi": return t("Baby dokkaebi");
+    case "unicorn": return t("Baby unicorn");
+    case "yeti": return t("Baby yeti");
+    case "merling": return t("Baby merling");
+    case "tanuki": return t("Baby tanuki");
+    case "kappa": return t("Baby kappa");
+    case "jackalope": return t("Baby jackalope");
+    case "selkie": return t("Baby selkie");
+    case "cockatrice": return t("Baby cockatrice");
+    case "baku": return t("Baby baku");
     }
   };
+  const tiles = (ids: readonly BotMascotId[], label: string) => (
+    <div role="group" aria-label={label} className="flex flex-col gap-2">
+      <div aria-hidden className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
+        {ids.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={name(id)}
+            title={name(id)}
+            aria-pressed={id === mascot}
+            onClick={() => onPick({ avatar: `mascot:${id}` })}
+            className={cn(
+              "aspect-square min-h-11 w-full cursor-pointer rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              id === mascot && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
+            )}
+          >
+            <BotAvatarTile src={mascotSrc(id)} fallback="" className="size-full rounded-[inherit]" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   return (
-    <div role="group" aria-label={t("Picture")} className="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
-      {BOT_MASCOT_IDS.map((id) => (
-        <button
-          key={id}
-          type="button"
-          aria-label={name(id)}
-          title={name(id)}
-          aria-pressed={id === mascot}
-          onClick={() => onPick({ avatar: `mascot:${id}` })}
-          className={cn(
-            "aspect-square min-h-11 w-full cursor-pointer rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            id === mascot && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
-          )}
-        >
-          <BotAvatarTile src={mascotSrc(id)} fallback="" className="size-full rounded-[inherit]" />
-        </button>
-      ))}
+    <div role="group" aria-label={t("Picture")} className="flex flex-col gap-4">
+      {tiles(BOT_MASCOT_IDS, t("Beasts of myth"))}
+      {tiles(BOT_CUTE_MASCOT_IDS, t("Cute creatures"))}
     </div>
   );
 }
