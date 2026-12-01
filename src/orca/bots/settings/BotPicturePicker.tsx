@@ -132,7 +132,7 @@ export function PictureButton({ value, onPick, variant, disabled = false, label 
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={16} wheelScroll className="flex w-[min(20rem,var(--radix-popover-content-available-width))] flex-col">
+      <PopoverContent align="start" collisionPadding={16} wheelScroll className="flex max-h-(--radix-popover-content-available-height) w-[min(20rem,var(--radix-popover-content-available-width))] flex-col">
         <div className="scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
           <PictureChoices value={value} onPick={onPick} />
         </div>
