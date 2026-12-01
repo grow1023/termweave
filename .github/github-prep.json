@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "736d3fcf3427598315c76ab2d0aaeebd105b2942",
-  "reviewedHead": "379301cad1edfeff5bd77223530f4457d071f4f6",
+  "baselineCommit": "379301cad1edfeff5bd77223530f4457d071f4f6",
+  "reviewedHead": "52c1a24382ef5aeb711eab0e641029494fe63b8a",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,22 +75,33 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "736d3fcf3427598315c76ab2d0aaeebd105b2942",
+    "since": "379301cad1edfeff5bd77223530f4457d071f4f6",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
-      "server/bots/session/connection.ts",
-      "server/bots/session/host-types.ts",
-      "server/bots/session/live.ts",
-      "server/bots/session/session.test.ts",
-      "server/bots/session/session.ts",
+      "shared/bots/avatar.test.ts",
+      "shared/bots/avatar.ts",
       "shared/product.ts",
-      "src/orca/chat/session/SessionQueue.test.ts",
-      "src/orca/chat/session/SessionQueue.tsx"
+      "src/assets/bot-beasts/baku.webp",
+      "src/assets/bot-beasts/cockatrice.webp",
+      "src/assets/bot-beasts/dokkaebi.webp",
+      "src/assets/bot-beasts/jackalope.webp",
+      "src/assets/bot-beasts/kappa.webp",
+      "src/assets/bot-beasts/merling.webp",
+      "src/assets/bot-beasts/selkie.webp",
+      "src/assets/bot-beasts/tanuki.webp",
+      "src/assets/bot-beasts/unicorn.webp",
+      "src/assets/bot-beasts/yeti.webp",
+      "src/components/BotVisuals.tsx",
+      "src/lib/i18n.ja.ts",
+      "src/lib/i18n.ko.ts",
+      "src/lib/i18n.zh.ts",
+      "src/orca/bots/settings/BotPicturePicker.tsx",
+      "src/orca/i18n/settings.json"
     ],
-    "summary": "Automated review for v0.3.77 by tools/public-release/auto_release.sh. 12 file(s) changed since 736d3fcf3427. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(chat): Edit and Send now on a message that was sent and that the bot has not taken in"
+    "summary": "Automated review for v0.3.78 by tools/public-release/auto_release.sh. 23 file(s) changed since 379301cad1ed. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(bots): ten cute profile pictures beside the twenty beasts"
   },
   "readiness": {
     "verified": [
