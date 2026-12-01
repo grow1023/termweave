@@ -28,6 +28,12 @@ export interface Live {
   /** Claude said `running` since that send: an `idle` after it means the send produced no turn */
   sawRunning: boolean;
   draining: boolean;
+  /** what Claude last said of a sent message that has not ended: it waits in Claude's queue, or its turn began */
+  claude: Map<string, "queued" | "started">;
+  /** the owner's new words for a sent message Claude is asked to drop, by the message's id */
+  rewrites: Map<string, string>;
+  /** an edit that waits to hear which way its message went, by the message's id */
+  verdicts: Map<string, (state: unknown) => void>;
   lastUsed: number;
   idleTimer: unknown;
   status: BotChatStatus;
@@ -36,7 +42,7 @@ export interface Live {
 export function newLive(botId: string, sessionId: string, at: number): Live {
   return {
     botId, sessionId, conn: null, opening: null, translator: null, generation: 0, prompts: new Map(),
-    awaiting: false, sawRunning: false, draining: false, lastUsed: at, idleTimer: null, status: "offline",
+    awaiting: false, sawRunning: false, draining: false, claude: new Map(), rewrites: new Map(), verdicts: new Map(), lastUsed: at, idleTimer: null, status: "offline",
   };
 }
 

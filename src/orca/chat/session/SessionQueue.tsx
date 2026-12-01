@@ -1,6 +1,6 @@
 // From stablyai/orca (MIT, Copyright (c) 2026 Lovecast Inc.), src/renderer/src/components/native-chat/queue/NativeChatQueuedMessageList.tsx
 // and NativeChatQueuedMessageCard.tsx (the frame and row classes, as src/orca/chat/composer/QueuedMessages.tsx copies them); adapted for TermWeave.
-// Decision: a session bot's queue is the server's. A waiting (queued) row of the owner has Send now and
+// Decision: a session bot's queue is the server's. A waiting row of the owner (held here, or sent and not taken in yet) has Send now and
 // Edit (the owner asked for both, 2026-11-30); there is no discard (not asked for). Each row says its state.
 import { stripCompanionContext } from "../../../../shared/companion.ts";
 import { useId, useState } from "react";
@@ -45,7 +45,8 @@ function QueueRow({ entry, index, tools }: { entry: QueueEntry; index: number; t
     if (tools === null || draft === null || draft.trim() === "" || pending) return;
     void run(() => tools.edit(entry.id, draft), () => setDraft(null));
   };
-  const showTools = tools !== null && draft === null && entry.state === "queued";
+  // a sent message can still be taken back until the bot takes it in
+  const showTools = tools !== null && draft === null && (entry.state === "queued" || entry.state === "delivering");
   return (
     <li data-queued-message-id={entry.id} data-queued-message-state={entry.state} className="relative px-2.5 py-1.5">
       <div className="flex items-start gap-1">

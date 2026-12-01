@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { BotChatStatus, JournalRow, JournalStatus, MessageFrom, PromptAnswer, QueuedMessage, BotEffort, BotModelOption } from "../../../shared/bots/chat.ts";
+import type { BotChatStatus, JournalRow, JournalStatus, MessageFrom, PromptAnswer, QueuedMessage, Submission, BotEffort, BotModelOption } from "../../../shared/bots/chat.ts";
 import type { Bot } from "../../../shared/bots/types.ts";
 import { BotError } from "../runtime.ts";
 import { openClaudeConnection, type ClaudeConnection } from "./connection.ts";
@@ -71,10 +71,16 @@ export class BotSessionHost {
   /**
    * Send now: the owner's waiting message goes to the front and a running turn is interrupted, as Stop
    * does; the drain sends it when the turn ends, or at once when nothing runs (a closed chat opens).
+   * A message that already went and waits in Claude's own queue is next there: the interrupt is all it needs.
+   * One Claude has not queued yet is left alone: an interrupt then would end that message's own turn.
    */
   async sendNow(botId: string, id: string): Promise<{ clientMessageId: string; state: SendState }> {
     this.sessionBot(botId);
     const live = this.liveFor(botId);
+    if (this.ownSent(live, id) !== null) {
+      if (live.claude.get(id) === "queued") await this.stop(botId);
+      return { clientMessageId: id, state: "accepted" };
+    }
     this.requeueFirst(live, this.ownQueued(live, id));
     this.unblock(botId);
     if (busy(live)) await this.stop(botId);
@@ -82,17 +88,52 @@ export class BotSessionHost {
     return { clientMessageId: id, state: sent === id ? "accepted" : "queued" };
   }
 
-  /** New words for the owner's waiting message; a companion's context block in front stays. */
-  editQueued(botId: string, id: string, text: string): { clientMessageId: string } {
+  /**
+   * New words for the owner's waiting message; a companion's context block in front stays. A message that
+   * already went is first taken back out of Claude's queue, then sent again with the new words.
+   */
+  async editQueued(botId: string, id: string, text: string): Promise<{ clientMessageId: string }> {
     this.sessionBot(botId);
     const words = text.trim();
     if (words === "") throw new BotError("missing_text", "text is required");
     if (words.length > 100_000) throw new BotError("text_too_long", "the message is too long");
     const live = this.liveFor(botId);
+    const withWords = (old: string): string => {
+      const full = old.slice(0, old.length - stripCompanionContext(old).length) + words;
+      if (Buffer.byteLength(full) > MESSAGE_MAX_BYTES) throw new BotError("text_too_long", "the message is too long");
+      return full;
+    };
+    const sent = this.ownSent(live, id);
+    if (sent !== null) {
+      const full = withWords(sent.text);
+      const conn = live.conn;
+      const heard = live.claude.get(id);
+      if (conn === null || conn.withdraw === undefined || heard === "started") throw new BotError("not_queued", "this message is not waiting any more");
+      live.rewrites.set(id, full);
+      const taken = await conn.withdraw(id);
+      if (taken) {
+        // Claude's frame about it may have sent the new words already
+        if (live.rewrites.delete(id)) await this.resend(live, id, full);
+      } else if (heard === "queued") {
+        // it was in Claude's queue and is not: its turn began meanwhile
+        if (live.rewrites.delete(id)) throw new BotError("not_queued", "this message is not waiting any more");
+      } else {
+        // Claude said nothing of it yet. Either it starts up and drops the message when it gets there, or the
+        // message's turn is beginning: its next word on the message tells which, and the new words go on "cancelled".
+        const verdict = await new Promise<unknown>((resolve) => {
+          live.verdicts.set(id, resolve);
+          const timer = setTimeout(() => resolve("silent"), this.limits.verdictMs);
+          (timer as { unref?: () => void }).unref?.();
+        });
+        live.verdicts.delete(id);
+        if (verdict !== "cancelled" && verdict !== "silent") throw new BotError("not_queued", "this message is not waiting any more");
+        // still starting up: the list shows the new words until Claude drops the old ones
+        if (verdict === "silent" && live.rewrites.has(id)) this.deps.journal.submission(live.sessionId, { ...sent, text: full });
+      }
+      return { clientMessageId: id };
+    }
     // no await from the check to the write: the drain cannot take the message in between
-    const message = this.ownQueued(live, id);
-    const full = message.text.slice(0, message.text.length - stripCompanionContext(message.text).length) + words;
-    if (Buffer.byteLength(full) > MESSAGE_MAX_BYTES) throw new BotError("text_too_long", "the message is too long");
+    const full = withWords(this.ownQueued(live, id).text);
     this.deps.journal.editQueued(live.sessionId, id, full);
     const known = this.deps.journal.submissionByUuid(live.sessionId, id);
     if (known !== null) this.deps.journal.submission(live.sessionId, { ...known, text: full });
@@ -280,6 +321,38 @@ export class BotSessionHost {
     return message;
   }
 
+  /** What Claude says of a sent message. A dropped one whose owner gave it new words goes again with them. */
+  private lifecycle(live: Live, uuid: string, state: unknown): void {
+    if (state === "queued" || state === "started") live.claude.set(uuid, state); else live.claude.delete(uuid);
+    if (state === "queued") return;
+    const words = live.rewrites.get(uuid);
+    live.rewrites.delete(uuid);
+    if (words !== undefined && state === "cancelled") void this.resend(live, uuid, words);
+    live.verdicts.get(uuid)?.(state);
+  }
+
+  /**
+   * The new words of a message Claude dropped. Claude never runs a dropped message's id again (seen with
+   * claude-agent-sdk 0.3.319), so they go as a new message and the old one is closed.
+   */
+  private async resend(live: Live, id: string, text: string): Promise<void> {
+    const sent = this.deps.journal.submissionByUuid(live.sessionId, id);
+    if (sent === null || sent.state !== "pending") return;
+    const next = randomUUID();
+    const at = this.clock.now();
+    this.deps.journal.submission(live.sessionId, { ...sent, state: "rejected", resolvedAt: at });
+    this.deps.journal.submission(live.sessionId, { ...sent, clientMessageId: next, uuid: next, text, submittedAt: at });
+    const message = { clientMessageId: next, text, from: sent.from, position: 0 };
+    // sent anew, or kept at the front of the queue when it cannot be written
+    if (live.conn === null) this.requeueFirst(live, message); else await this.send(live, live.conn, message);
+  }
+
+  /** The owner's message that went to Claude and that Claude has not taken in yet. */
+  private ownSent(live: Live, id: string): Submission | null {
+    const known = this.deps.journal.submissionByUuid(live.sessionId, id);
+    return known !== null && known.from.kind === "owner" && known.state === "pending" && !this.isQueued(live, id) ? known : null;
+  }
+
   /** Sends the first queued message if nothing runs; returns its id, or null when it waits. */
   private async drain(botId: string): Promise<string | null> {
     const bot = this.deps.store.bot(botId);
@@ -306,7 +379,8 @@ export class BotSessionHost {
     // the bots list shows the bot working from the send on, before Claude's first frame
     this.emitted(live, []);
     try {
-      await conn.send(message.text, { uuid: message.clientMessageId });
+      // later: a turn Claude runs by itself does not fold the message in, so the owner can still take it back
+      await conn.send(message.text, { uuid: message.clientMessageId, priority: "later" });
       return message.clientMessageId;
     } catch (error) {
       live.awaiting = false;
@@ -344,6 +418,7 @@ export class BotSessionHost {
   private frame(live: Live, generation: number, frame: Record<string, unknown>): void {
     const translator = live.translator;
     if (generation !== live.generation || translator === null) return;
+    if (frame["type"] === "command_lifecycle" && typeof frame["command_uuid"] === "string") this.lifecycle(live, frame["command_uuid"], frame["state"]);
     // a resume refused for its mode: the next start (the owner's next message) runs in that mode
     if (frame["type"] === "result" && codeModeResumeRefusal(resultText(frame)) && this.deps.store.bot(live.botId)?.codeMode !== true) {
       this.deps.store.updateBot(live.botId, { codeMode: true });
@@ -396,6 +471,9 @@ export class BotSessionHost {
     const translator = live.translator;
     live.conn = null;
     live.awaiting = false;
+    live.claude = new Map();
+    live.rewrites = new Map();
+    for (const heard of live.verdicts.values()) heard("closed");
     clearIdle(live, this.clock);
     for (const prompt of live.prompts.values()) prompt.settle(null);
     live.prompts = new Map();

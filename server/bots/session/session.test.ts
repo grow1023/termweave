@@ -528,9 +528,70 @@ test("send now and edit refuse a message that is not the owner's waiting one", a
   const mailed = await host.tell("b1", "from a bot", mail);
   for (const id of [a.clientMessageId, mailed.clientMessageId, "00000000-0000-4000-8000-00000000abcd"]) {
     await expect(host.sendNow("b1", id)).rejects.toMatchObject({ code: "not_queued" });
-    expect(() => host.editQueued("b1", id, "x")).toThrow(expect.objectContaining({ code: "not_queued" }));
+    await expect(host.editQueued("b1", id, "x")).rejects.toMatchObject({ code: "not_queued" });
   }
   expect(conns[0]!.interrupts).toBe(0);
+});
+
+type Withdrawing = FakeConn & { withdraw?: (uuid: string) => Promise<boolean> };
+const lifecycle = (uuid: string, state: string): Record<string, unknown>[] => [{ type: "command_lifecycle", command_uuid: uuid, state }];
+
+test("a sent message that waits in Claude's queue: edit takes it back and sends the new words as a new message, Send now interrupts", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  const conn = conns[0]! as Withdrawing;
+  feed(conn, lifecycle(a.clientMessageId, "queued"));
+  // its turn began between the click and the request: nothing is changed
+  conn.withdraw = async () => false;
+  await expect(host.editQueued("b1", a.clientMessageId, "A2")).rejects.toMatchObject({ code: "not_queued" });
+  expect(conn.sent.map((message) => message.text)).toEqual(["A"]);
+  conn.withdraw = async () => true;
+  await host.editQueued("b1", a.clientMessageId, "A2");
+  // the withdrawn id is spent: the new words are a new message, and the old one is no longer listed
+  expect(conn.sent.map((message) => message.text)).toEqual(["A", "A2"]);
+  const next = conn.sent[1]!.uuid;
+  expect(next).not.toBe(a.clientMessageId);
+  expect(journal.submissionByUuid(session("b1"), a.clientMessageId)?.state).toBe("rejected");
+  expect(journal.submissionByUuid(session("b1"), next)).toMatchObject({ text: "A2", state: "pending" });
+  // Claude's late word on the old message sends nothing twice
+  feed(conn, lifecycle(a.clientMessageId, "cancelled"));
+  await settle();
+  expect(conn.sent).toHaveLength(2);
+  // not queued by Claude yet: an interrupt would end the message's own turn
+  expect(await host.sendNow("b1", next)).toEqual({ clientMessageId: next, state: "accepted" });
+  expect(conn.interrupts).toBe(0);
+  feed(conn, lifecycle(next, "queued"));
+  await host.sendNow("b1", next);
+  expect(conn.interrupts).toBe(1);
+});
+
+test("a sent message Claude has said nothing of: the edit waits for its word, and the new words go only when Claude dropped the old ones", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  const conn = conns[0]! as Withdrawing;
+  let asked = 0;
+  conn.withdraw = async () => { asked += 1; return false; };
+  // Claude starts up: it drops the message when it gets to it
+  const edit = host.editQueued("b1", a.clientMessageId, "A2");
+  await settle();
+  expect(conn.sent.map((message) => message.text)).toEqual(["A"]);
+  feed(conn, lifecycle(a.clientMessageId, "queued"));
+  feed(conn, lifecycle(a.clientMessageId, "cancelled"));
+  expect(await edit).toEqual({ clientMessageId: a.clientMessageId });
+  await settle();
+  expect(conn.sent.map((message) => message.text)).toEqual(["A", "A2"]);
+  expect(journal.submissionByUuid(session("b1"), a.clientMessageId)?.state).toBe("rejected");
+  // the message's turn was beginning: the edit is refused and nothing is sent
+  const b = conn.sent[1]!.uuid;
+  const late = host.editQueued("b1", b, "A3");
+  await settle();
+  feed(conn, lifecycle(b, "started"));
+  await expect(late).rejects.toMatchObject({ code: "not_queued" });
+  expect(journal.submissionByUuid(session("b1"), b)?.text).toBe("A2");
+  // a message whose turn began is not asked back at all
+  await expect(host.editQueued("b1", b, "A3")).rejects.toMatchObject({ code: "not_queued" });
+  expect(asked).toBe(2);
+  expect(conn.sent).toHaveLength(2);
 });
 
 test("edit changes the waiting text and its submission, keeps its place, and refuses empty or too long text", async () => {
@@ -539,16 +600,16 @@ test("edit changes the waiting text and its submission, keeps its place, and ref
   feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
   const b = await host.tell("b1", "B", owner);
   await host.tell("b1", "C", owner);
-  expect(host.editQueued("b1", b.clientMessageId, "  B2  ")).toEqual({ clientMessageId: b.clientMessageId });
+  expect(await host.editQueued("b1", b.clientMessageId, "  B2  ")).toEqual({ clientMessageId: b.clientMessageId });
   expect(waiting("b1")).toEqual(["B2", "C"]);
   expect(journal.submissionByUuid(session("b1"), b.clientMessageId)?.text).toBe("B2");
-  expect(() => host.editQueued("b1", b.clientMessageId, "   ")).toThrow(expect.objectContaining({ code: "missing_text" }));
-  expect(() => host.editQueued("b1", b.clientMessageId, "x".repeat(200 * 1024 + 1))).toThrow(expect.objectContaining({ code: "text_too_long" }));
+  await expect(host.editQueued("b1", b.clientMessageId, "   ")).rejects.toMatchObject({ code: "missing_text" });
+  await expect(host.editQueued("b1", b.clientMessageId, "x".repeat(200 * 1024 + 1))).rejects.toMatchObject({ code: "text_too_long" });
   feed(conns[0]!, turnEnd(a.clientMessageId, "A", "m1"));
   await settle();
   expect(conns[0]!.sent.map((entry) => entry.text)).toEqual(["A", "B2"]);
   // it left the queue: a late edit is refused
-  expect(() => host.editQueued("b1", b.clientMessageId, "B3")).toThrow(expect.objectContaining({ code: "not_queued" }));
+  await expect(host.editQueued("b1", b.clientMessageId, "B3")).rejects.toMatchObject({ code: "not_queued" });
 });
 
 test("edit of a companion's waiting message replaces only the owner's words and keeps the context block", async () => {
@@ -557,7 +618,7 @@ test("edit of a companion's waiting message replaces only the owner's words and 
   feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
   const sent = withCompanionContext("terminal P1: running", "old words");
   const b = await host.tell("b1", sent, owner);
-  host.editQueued("b1", b.clientMessageId, "new words");
+  await host.editQueued("b1", b.clientMessageId, "new words");
   const now = waiting("b1")[0]!;
   expect(now).toBe(withCompanionContext("terminal P1: running", "new words"));
   expect(stripCompanionContext(now)).toBe("new words");

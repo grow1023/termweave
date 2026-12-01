@@ -17,9 +17,11 @@ export interface HostLimits {
   /** this many failed starts within `failWindowMs` stop the retries */
   failLimit: number;
   failWindowMs: number;
+  /** how long an edit of a sent message waits for Claude's word on it (dropped, or its turn began) */
+  verdictMs: number;
 }
 
-export const HOST_LIMITS: HostLimits = { idleMs: 20 * 60_000, maxLive: 4, repushMs: 30 * 60_000, failLimit: 2, failWindowMs: 60_000 };
+export const HOST_LIMITS: HostLimits = { idleMs: 20 * 60_000, maxLive: 4, repushMs: 30 * 60_000, failLimit: 2, failWindowMs: 60_000, verdictMs: 5_000 };
 
 export type OpenConnection = (launch: ClaudeLaunch, handlers: ClaudeHandlers) => Promise<ClaudeConnection>;
 

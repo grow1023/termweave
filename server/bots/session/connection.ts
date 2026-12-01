@@ -19,8 +19,10 @@ export interface ClaudeConnection {
   readonly sessionId: string;
   readonly pid: number | undefined;
   /** resolves once the SDK wrote the message to Claude's stdin */
-  send(text: string, opts: { uuid: string; priority?: "now" }): Promise<void>;
+  send(text: string, opts: { uuid: string; priority?: "now" | "later" }): Promise<void>;
   interrupt(): Promise<{ cancelled: boolean }>;
+  /** Takes a sent message back out of Claude's own queue; false once Claude has taken it in. */
+  withdraw?(uuid: string): Promise<boolean>;
   setPermissionMode(mode: SessionPermissionMode): Promise<void>;
   /** null: Claude Code's default model */
   setModel(model: string | null): Promise<void>;
@@ -66,6 +68,8 @@ export interface ClaudeHandlers {
 /** The part of the SDK's `Query` a connection uses: a fake in tests. */
 export interface QueryHandle extends AsyncIterable<SDKMessage> {
   interrupt(): Promise<SDKControlInterruptResponse | undefined>;
+  // ponytail: the SDK's Query has this method but its types do not list it (0.3.319); without it nothing is withdrawn
+  cancelAsyncMessage?(uuid: string): Promise<boolean>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
   setModel(model?: string): Promise<void>;
   applyFlagSettings(settings: { effortLevel?: BotEffort | null }): Promise<void>;
@@ -286,6 +290,11 @@ export async function openClaudeConnection(launch: ClaudeLaunch, handlers: Claud
       if (finished) return { cancelled: false };
       await q.interrupt();
       return { cancelled: true };
+    },
+    async withdraw(uuid) {
+      const cancel = (q as QueryHandle).cancelAsyncMessage;
+      if (finished || cancel === undefined) return false;
+      try { return (await cancel.call(q, uuid)) === true; } catch { return false; }
     },
     async setPermissionMode(mode) {
       if (finished) throw new BotError("session_closed", "this chat session has ended");
