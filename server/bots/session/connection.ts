@@ -19,7 +19,7 @@ export interface ClaudeConnection {
   readonly sessionId: string;
   readonly pid: number | undefined;
   /** resolves once the SDK wrote the message to Claude's stdin */
-  send(text: string, opts: { uuid: string; priority?: "now" | "later" }): Promise<void>;
+  send(text: string, opts: { uuid: string; priority?: "now" | "next" | "later" }): Promise<void>;
   interrupt(): Promise<{ cancelled: boolean }>;
   /** Takes a sent message back out of Claude's own queue; false once Claude has taken it in. */
   withdraw?(uuid: string): Promise<boolean>;

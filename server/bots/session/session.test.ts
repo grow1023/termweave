@@ -39,6 +39,7 @@ interface FakeConn extends ClaudeConnection {
   launch: ClaudeLaunch;
   handlers: ClaudeHandlers;
   sent: { text: string; uuid: string }[];
+  priorities: (string | undefined)[];
   interrupts: number;
   modes: string[];
   models_: (string | null)[];
@@ -69,9 +70,9 @@ function fakeOpen(launch: ClaudeLaunch, handlers: ClaudeHandlers): Promise<Claud
   let ended = false;
   const end = (error: Error, expected: boolean): void => { if (!ended) { ended = true; handlers.onExit(error, expected); } };
   const conn: FakeConn = {
-    launch, handlers, sent: [], interrupts: 0, modes: [], models_: [], efforts: [], closed: false, sendError: null,
+    launch, handlers, sent: [], priorities: [], interrupts: 0, modes: [], models_: [], efforts: [], closed: false, sendError: null,
     sessionId: launch.sessionId, pid: 4242, exited: new Promise<Error>(() => {}),
-    async send(text, opts) { if (conn.sendError) throw conn.sendError; conn.sent = [...conn.sent, { text, uuid: opts.uuid }]; },
+    async send(text, opts) { if (conn.sendError) throw conn.sendError; conn.sent = [...conn.sent, { text, uuid: opts.uuid }]; conn.priorities = [...conn.priorities, opts.priority]; },
     async interrupt() { conn.interrupts += 1; return { cancelled: true }; },
     async setPermissionMode(mode) { conn.modes = [...conn.modes, mode]; },
     async setModel(model) { conn.models_ = [...conn.models_, model]; },
@@ -459,21 +460,24 @@ test("a host's gate refuses a request with no card, or asks with no lasting opti
 
 const waiting = (botId: string): string[] => journal.queued(session(botId)).map((entry) => entry.text);
 
-test("send now puts the owner's message first, interrupts the turn, and the drain sends it when the turn ends", async () => {
+test("send now during a turn: the message goes into the running turn, nothing is interrupted, and the rest still waits", async () => {
   addBot("b1");
   const a = await host.tell("b1", "A", owner);
   const conn = conns[0]!;
   feed(conn, turnStart(a.clientMessageId, "A", "m1"));
   await host.tell("b1", "B", mail);
   const c = await host.tell("b1", "C", owner);
-  expect(await host.sendNow("b1", c.clientMessageId)).toEqual({ clientMessageId: c.clientMessageId, state: "queued" });
-  expect(waiting("b1")).toEqual(["C", "B"]);
-  expect(conn.interrupts).toBe(1);
-  feed(conn, [f.result("error_during_execution"), f.state("idle")]);
-  await settle();
-  expect(body("b1", `turn:${a.clientMessageId}`)).toMatchObject({ state: "interrupted" });
+  expect(await host.sendNow("b1", c.clientMessageId)).toEqual({ clientMessageId: c.clientMessageId, state: "accepted" });
+  // the owner asked that long work is never stopped (2026-12-01)
+  expect(conn.interrupts).toBe(0);
   expect(conn.sent.map((entry) => entry.text)).toEqual(["A", "C"]);
+  expect(conn.priorities).toEqual(["later", "next"]);
   expect(waiting("b1")).toEqual(["B"]);
+  expect(body("b1", `turn:${a.clientMessageId}`)).toMatchObject({ state: "running" });
+  // the turn ends by itself, and the message that waited goes then
+  feed(conn, turnEnd(a.clientMessageId, "A", "m1"));
+  await settle();
+  expect(conn.sent.map((entry) => entry.text)).toEqual(["A", "C", "B"]);
 });
 
 test("send now on a closed chat opens it and sends at once (the queue stays after a crash or a restart)", async () => {
@@ -505,20 +509,14 @@ test("send now on a closed chat opens it and sends at once (the queue stays afte
   expect(conns.at(-1)!.sent.map((entry) => entry.text)).toEqual(["D"]);
 });
 
-test("send now with an approval card waiting: the card is withdrawn by the interrupt and the message goes", async () => {
-  const { conn, req, result } = await promptFor("Bash", { command: "ls" });
+test("send now with an approval card waiting: the card stays for the owner and the message goes without an interrupt", async () => {
+  const { conn, result } = await promptFor("Bash", { command: "ls" });
   const b = await host.tell("b1", "B", owner);
   await host.sendNow("b1", b.clientMessageId);
-  expect(conn.interrupts).toBe(1);
-  // Claude ends the turn first and withdraws the request after it
-  feed(conn, [f.result("error_during_execution"), f.state("idle")]);
-  await settle();
-  expect(conn.sent.map((entry) => entry.text)).toEqual(["do it"]);
-  req.abort.abort();
-  await settle();
-  expect(result()).toBeNull();
-  expect(body("b1", "prompt:req-1")).toMatchObject({ resolution: { state: "cancelled" } });
+  expect(conn.interrupts).toBe(0);
   expect(conn.sent.map((entry) => entry.text)).toEqual(["do it", "B"]);
+  expect(result()).toBe("waiting");
+  expect(body("b1", "prompt:req-1")).not.toHaveProperty("resolution.state", "cancelled");
 });
 
 test("send now and edit refuse a message that is not the owner's waiting one", async () => {
@@ -536,7 +534,7 @@ test("send now and edit refuse a message that is not the owner's waiting one", a
 type Withdrawing = FakeConn & { withdraw?: (uuid: string) => Promise<boolean> };
 const lifecycle = (uuid: string, state: string): Record<string, unknown>[] => [{ type: "command_lifecycle", command_uuid: uuid, state }];
 
-test("a sent message that waits in Claude's queue: edit takes it back and sends the new words as a new message, Send now interrupts", async () => {
+test("a sent message that waits in Claude's queue: edit takes it back and sends the new words as a new message, Send now sends them again for the next step", async () => {
   addBot("b1");
   const a = await host.tell("b1", "A", owner);
   const conn = conns[0]! as Withdrawing;
@@ -560,9 +558,12 @@ test("a sent message that waits in Claude's queue: edit takes it back and sends 
   // not queued by Claude yet: an interrupt would end the message's own turn
   expect(await host.sendNow("b1", next)).toEqual({ clientMessageId: next, state: "accepted" });
   expect(conn.interrupts).toBe(0);
+  // queued by Claude behind its turn: taken back and sent again to be read at the next step, still no interrupt
   feed(conn, lifecycle(next, "queued"));
   await host.sendNow("b1", next);
-  expect(conn.interrupts).toBe(1);
+  expect(conn.interrupts).toBe(0);
+  expect(conn.sent.map((message) => message.text)).toEqual(["A", "A2", "A2"]);
+  expect(conn.priorities.at(-1)).toBe("next");
 });
 
 test("a sent message Claude has said nothing of: the edit waits for its word, and the new words go only when Claude dropped the old ones", async () => {

@@ -69,23 +69,34 @@ export class BotSessionHost {
   }
 
   /**
-   * Send now: the owner's waiting message goes to the front and a running turn is interrupted, as Stop
-   * does; the drain sends it when the turn ends, or at once when nothing runs (a closed chat opens).
-   * A message that already went and waits in Claude's own queue is next there: the interrupt is all it needs.
-   * One Claude has not queued yet is left alone: an interrupt then would end that message's own turn.
+   * Send now: the owner's waiting message goes to Claude at once and nothing is stopped (the owner asked
+   * that long work is never interrupted, 2026-12-01). While a turn runs it goes at priority "next":
+   * Claude reads it when its running step ends and carries on (seen with a real Claude: two long
+   * commands ran to their end and the answer followed the new words). When nothing runs it is sent as
+   * usual, and a closed chat opens.
    */
   async sendNow(botId: string, id: string): Promise<{ clientMessageId: string; state: SendState }> {
     this.sessionBot(botId);
     const live = this.liveFor(botId);
-    if (this.ownSent(live, id) !== null) {
-      if (live.claude.get(id) === "queued") await this.stop(botId);
+    const sent = this.ownSent(live, id);
+    if (sent !== null) {
+      // it waits in Claude's queue behind the turn: taken back, it goes again to be read at the next step
+      if (live.claude.get(id) === "queued" && live.conn !== null && await live.conn.withdraw?.(id) === true) {
+        await this.resend(live, id, sent.text, "next");
+      }
       return { clientMessageId: id, state: "accepted" };
     }
-    this.requeueFirst(live, this.ownQueued(live, id));
+    const message = this.ownQueued(live, id);
+    this.requeueFirst(live, message);
     this.unblock(botId);
-    if (busy(live)) await this.stop(botId);
-    const sent = await this.drain(botId);
-    return { clientMessageId: id, state: sent === id ? "accepted" : "queued" };
+    const conn = live.conn;
+    if (conn !== null && busy(live) && !live.draining) {
+      this.deps.journal.dequeue(live.sessionId);
+      const went = await this.send(live, conn, message, "next");
+      return { clientMessageId: id, state: went === id ? "accepted" : "queued" };
+    }
+    const went = await this.drain(botId);
+    return { clientMessageId: id, state: went === id ? "accepted" : "queued" };
   }
 
   /**
@@ -335,7 +346,7 @@ export class BotSessionHost {
    * The new words of a message Claude dropped. Claude never runs a dropped message's id again (seen with
    * claude-agent-sdk 0.3.319), so they go as a new message and the old one is closed.
    */
-  private async resend(live: Live, id: string, text: string): Promise<void> {
+  private async resend(live: Live, id: string, text: string, priority: "later" | "next" = "later"): Promise<void> {
     const sent = this.deps.journal.submissionByUuid(live.sessionId, id);
     if (sent === null || sent.state !== "pending") return;
     const next = randomUUID();
@@ -344,7 +355,7 @@ export class BotSessionHost {
     this.deps.journal.submission(live.sessionId, { ...sent, clientMessageId: next, uuid: next, text, submittedAt: at });
     const message = { clientMessageId: next, text, from: sent.from, position: 0 };
     // sent anew, or kept at the front of the queue when it cannot be written
-    if (live.conn === null) this.requeueFirst(live, message); else await this.send(live, live.conn, message);
+    if (live.conn === null) this.requeueFirst(live, message); else await this.send(live, live.conn, message, priority);
   }
 
   /** The owner's message that went to Claude and that Claude has not taken in yet. */
@@ -372,18 +383,18 @@ export class BotSessionHost {
     }
   }
 
-  private async send(live: Live, conn: ClaudeConnection, message: QueuedMessage): Promise<string | null> {
-    live.awaiting = true;
-    live.sawRunning = false;
+  private async send(live: Live, conn: ClaudeConnection, message: QueuedMessage, priority: "later" | "next" = "later"): Promise<string | null> {
+    // "next" joins the turn that runs: no new turn is awaited
+    if (priority === "later") { live.awaiting = true; live.sawRunning = false; }
     this.touch(live);
     // the bots list shows the bot working from the send on, before Claude's first frame
     this.emitted(live, []);
     try {
       // later: a turn Claude runs by itself does not fold the message in, so the owner can still take it back
-      await conn.send(message.text, { uuid: message.clientMessageId, priority: "later" });
+      await conn.send(message.text, { uuid: message.clientMessageId, priority });
       return message.clientMessageId;
     } catch (error) {
-      live.awaiting = false;
+      if (priority === "later") live.awaiting = false;
       this.emitted(live, []);
       const code = error instanceof BotError ? error.code : "";
       if (code === "send_outcome_unknown") {
