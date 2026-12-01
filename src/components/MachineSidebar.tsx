@@ -8,6 +8,7 @@ import type { AppActions } from "../lib/actions.ts";
 import { useInstallPrompt } from "../lib/install.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SidebarBotsSection } from "../orca/bots/sidebar/SidebarBotsSection.tsx";
+import { SidebarSwarmsSection } from "../swarm/SidebarSwarmsSection.tsx";
 import { botWorkspaceIds, useBotsView } from "../lib/bots.ts";
 import { NeedsInput } from "./NeedsInput.tsx";
 import { UsageMeters, UsagePanel } from "./UsageMeters.tsx";
@@ -50,6 +51,8 @@ export function MachineSidebar(props: Props) {
       {/* the bots group comes right after what waits on the user now */}
       {bots && host && <SidebarBotsSection view={bots} snapshot={host.snapshot} selectedPaneId={props.selectedMachineId === host.id ? props.selectedPaneId : null} selectedBotId={props.selectedBotId} readOnly={props.readOnly}
         onOpenPane={(paneId) => props.onSelect(host.id, paneId)} onOpenBotPage={props.onOpenBotPage} onNewBot={props.onNewBot} onSettings={props.onBotSettings} />}
+      {/* swarms of bots sit under the bots; the section hides itself on a server without swarm routes */}
+      <SidebarSwarmsSection readOnly={props.readOnly} />
       {props.machines.map((machine) => <MachineGroup key={machine.id} {...props} machine={machine} hidden={machine.kind === "local" ? botWorkspaces : undefined} />)}
       {!props.machines.length && <p className="tree-state" role="status">{t("Loading PCs…")}</p>}
     </div>

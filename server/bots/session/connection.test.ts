@@ -117,6 +117,9 @@ describe("buildQueryOptions", () => {
     expect("permissionMode" in options).toBe(false);
     expect(options.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
     expect(buildQueryOptions(launch({ permissionMode: "accept-edits" }), hooks).permissionMode).toBe("acceptEdits");
+    // a session's own allow rules go to Claude as they are, and none are sent when none are given
+    expect(buildQueryOptions(launch({ allowedTools: ["Bash(./tw-bot swarm:*)"] }), hooks).allowedTools).toEqual(["Bash(./tw-bot swarm:*)"]);
+    expect("allowedTools" in buildQueryOptions(launch(), hooks)).toBe(false);
   });
 });
 

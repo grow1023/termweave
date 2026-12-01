@@ -220,11 +220,14 @@ function matches(given: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** The swarm actions of the bot CLI: `action` without its `swarm-` prefix, for the bot the secret named. */
+export type SwarmCli = (action: string, botId: string, input: Record<string, unknown>) => Promise<Response>;
+
 /**
  * The bot's own CLI (server/bots/cli.ts): from this computer only, with that bot's secret. It
  * reads every terminal, but types into or closes one it did not start only after the owner approves.
  */
-export async function handleBotCliRequest(request: Request, pathname: string, loopback: boolean, runtime: BotRuntime, store: BotStore, repos: () => Promise<string[]>, paneNote?: (paneId: string) => Promise<Record<string, unknown>>): Promise<Response> {
+export async function handleBotCliRequest(request: Request, pathname: string, loopback: boolean, runtime: BotRuntime, store: BotStore, repos: () => Promise<string[]>, paneNote?: (paneId: string) => Promise<Record<string, unknown>>, swarm?: SwarmCli): Promise<Response> {
   if (!loopback) return jsonResponse({ error: { code: "forbidden", message: "the bot CLI works from this computer only" } }, 403);
   if (request.method !== "POST") return badRequest("method_not_allowed", "use POST");
   const header = request.headers.get("authorization") ?? "";
@@ -295,7 +298,11 @@ export async function handleBotCliRequest(request: Request, pathname: string, lo
     case "workspace-open":
       if (input.agent !== null && input.agent !== undefined && !isAgent(input.agent)) return badRequest("invalid_agent", "agent is claude or codex");
       return answer(() => runtime.openWorkspace(bot.id, { cwd: str(input.cwd) ?? "", agent: isAgent(input.agent) ? input.agent : null, label: str(input.label), prompt: str(input.prompt) }));
-    default:
+    default: {
+      // `tw-bot swarm ...` (server/swarm/routes.ts): the bot acts as itself, in its own swarm only
+      const command = pathname.slice("/api/bot-cli/".length);
+      if (swarm && command.startsWith("swarm-")) return swarm(command.slice("swarm-".length), bot.id, input);
       return badRequest("not_found", "no such bot command");
+    }
   }
 }

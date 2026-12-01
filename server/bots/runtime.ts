@@ -95,7 +95,8 @@ export class BotRuntime {
 
   // ---- bots ----
 
-  async createBot(input: { name: string; agent: BotAgent; purpose: string; repo: string | null; runtime?: BotRuntimeKind }): Promise<Bot> {
+  /** `greeting: null`: no first message; the caller sends its own (a swarm member gets its brief) */
+  async createBot(input: { name: string; agent: BotAgent; purpose: string; repo: string | null; runtime?: BotRuntimeKind; greeting?: null }): Promise<Bot> {
     const runtime = input.runtime ?? "pane";
     if (runtime === "session") this.sessionsFor(input.agent);
     const name = input.name.trim();
@@ -116,7 +117,7 @@ export class BotRuntime {
     this.writeInstructions(bot);
     this.deps.changed();
     // the greeting waits for the agent to start: the bots page has its answer before that
-    void this.tell(bot.id, "[TermWeave] You were just created. Reply with one short greeting that asks what to start on.").catch((error) => console.error(`bots: ${String(error)}`));
+    if (input.greeting !== null) void this.tell(bot.id, "[TermWeave] You were just created. Reply with one short greeting that asks what to start on.").catch((error) => console.error(`bots: ${String(error)}`));
     return this.deps.store.bot(id)!;
   }
 

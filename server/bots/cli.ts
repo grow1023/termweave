@@ -21,7 +21,14 @@ const USAGE = `tw-bot <command>
   automation list | automation remove <id>
   pane list | pane read <id> [--lines <n>] | pane notes <id>
   pane send <id> (--text "..." | --text-file <file>) | pane keys <id> <key>... | pane close <id>
-  workspace open --cwd <path> [--agent claude|codex] [--label "..."] [--prompt "..." | --prompt-file <file>]`;
+  workspace open --cwd <path> [--agent claude|codex] [--label "..."] [--prompt "..." | --prompt-file <file>]
+  swarm status | swarm read [--since <seq>] | swarm post (--text "..." | --text-file <file>)
+  swarm wait [--since <seq>] [--mentions] [--timeout <seconds>]
+  swarm add --name <name> --role worker|verifier|coordinator (--brief "..." | --brief-file <file>) | swarm remove <name>`;
+
+/** one wait request at most this long (the server's limit); a longer --timeout waits again until it is used up */
+const WAIT_STEP_S = 200;
+const WAIT_DEFAULT_S = 90;
 
 type Flags = Map<string, string[]>;
 
@@ -94,9 +101,31 @@ async function main(argv: string[]): Promise<void> {
     case "pane keys": return run("pane-keys", { id: target, keys: words.slice(3) });
     case "pane close": return run("pane-close", { id: target });
     case "workspace open": return run("workspace-open", { cwd: one(flags, "cwd") ?? "", agent: one(flags, "agent") ?? null, label: one(flags, "label") ?? null, prompt: text(flags, "prompt") ?? null });
+    case "swarm status": return run("swarm-status");
+    case "swarm read": return run("swarm-read", { since: optionalNumber(one(flags, "since")) });
+    case "swarm post": return run("swarm-post", { text: text(flags, "text") ?? "" });
+    case "swarm wait": return swarmWait(flags);
+    case "swarm add": return run("swarm-add", { name: one(flags, "name") ?? "", role: one(flags, "role") ?? "", brief: text(flags, "brief") ?? "" });
+    case "swarm remove": return run("swarm-remove", { name: target ?? "" });
     default:
       console.error(USAGE);
       process.exitCode = 2;
+  }
+}
+
+function optionalNumber(value: string | undefined): number | undefined {
+  return value === undefined ? undefined : Number(value);
+}
+
+/** Waits in steps the server allows until a post comes or --timeout (seconds, at most 600) is used up. */
+async function swarmWait(flags: Flags): Promise<void> {
+  const total = Math.min(Math.max(Number(one(flags, "timeout") ?? WAIT_DEFAULT_S) || WAIT_DEFAULT_S, 1), 600);
+  const end = Date.now() + total * 1000;
+  const since = optionalNumber(one(flags, "since"));
+  for (;;) {
+    const left = Math.max(Math.min(end - Date.now(), WAIT_STEP_S * 1000), 0);
+    const result = await call("swarm-wait", { since, mentions: flags.has("mentions"), timeout_ms: Math.round(left) }) as { timed_out?: boolean };
+    if (result.timed_out !== true || Date.now() >= end) { console.log(JSON.stringify(result, null, 2)); return; }
   }
 }
 

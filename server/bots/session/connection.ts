@@ -55,6 +55,8 @@ export interface ClaudeLaunch {
   settingSources?: ("user" | "project" | "local")[];
   /** folders besides `cwd` the session may read */
   additionalDirectories?: string[];
+  /** permission rules this session starts with (Claude Code's allow rules, e.g. `Bash(./tw-bot swarm:*)`): what they match runs without an approval card */
+  allowedTools?: string[];
 }
 
 export interface ClaudeHandlers {
@@ -167,6 +169,7 @@ export function buildQueryOptions(launch: ClaudeLaunch, hooks: { spawn: NonNulla
     // Its own servers (launch.mcpServers) are the exception; the host's gate refuses any other MCP tool.
     ...(launch.tools ? { strictMcpConfig: true, mcpServers: launch.mcpServers ?? {}, ...(Object.keys(launch.mcpServers ?? {}).length === 0 ? { disallowedTools: ["mcp__*"] } : {}) } : {}),
     ...(launch.additionalDirectories ? { additionalDirectories: launch.additionalDirectories } : {}),
+    ...(launch.allowedTools && launch.allowedTools.length > 0 ? { allowedTools: launch.allowedTools } : {}),
     // Code Mode is taken from the SDK's settings option only, not from the environment
     ...(launch.codeMode ? { settings: { env: { [CODE_MODE_ENV]: "1" } } } : {}),
     // no request_user_dialog: TermWeave renders none

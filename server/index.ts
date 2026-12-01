@@ -96,6 +96,13 @@ import { BotSessionHost } from "./bots/session/session.ts";
 import { claudeSessionOfProcesses } from "./claude-store.ts";
 import { cliPermissionMode, type BotChatStatus, type JournalRow } from "../shared/bots/chat.ts";
 import { handleBotCliRequest, handleBotsRequest } from "./bots/api.ts";
+import { SwarmService } from "./swarm/service.ts";
+import { swarmBots } from "./swarm/bots.ts";
+import { handleSwarmCli, handleSwarmRequest } from "./swarm/routes.ts";
+
+/** The one command a swarm member runs without asking: its own board tool, in its own home. */
+// Reading and posting only: `swarm add` starts new Claude sessions and `swarm remove` interrupts one, so those still ask the owner.
+const SWARM_CLI_RULES = ["status", "read", "post", "wait"].map((action) => `Bash(./tw-bot swarm ${action}:*)`);
 
 const MAX_REPLAY_BYTES = 256 * 1024;
 /**
@@ -279,7 +286,7 @@ export function createServer(
     stateDir?: string;
     /** where bot homes go (default ~/.termweave/bots); tests pass a temp folder */
     botHomeRoot?: string;
-    /** false: no schedule tick (tests drive BotRuntime.tick themselves) */
+    /** false: no schedule tick (tests drive BotRuntime.tick themselves); also no swarm tick */
     bots?: boolean;
     /** the PC's own Tailscale login, for the identity check; tests set it, otherwise `tailscale status` says */
     tailscaleOwner?: string | null;
@@ -957,6 +964,8 @@ export function createServer(
     }
   }
 
+  /** Swarms (server/swarm, docs/swarm/CONTRACT.md): set once `bots` exists; bot status hooks reach it through this */
+  let swarms: SwarmService | null = null;
   /** Bots (server/bots): agent sessions that take jobs from their chat and schedules and hand code work to workers */
   const botStore = new BotStore(options.stateDir ?? defaultStateDir());
   /** Session bots (server/bots/session): a bot's chat as a Claude session with no terminal, kept in one journal */
@@ -980,9 +989,15 @@ export function createServer(
     store: botStore,
     env: async () => process.env,
     changed: queueBotChat,
-    statusChanged: () => broadcastAll({ type: "bots-changed" }),
+    statusChanged: (botId) => { broadcastAll({ type: "bots-changed" }); swarms?.botStatusChanged(botId); },
     notify: (title, body, paneId, tag) => push.announce({ pane_id: paneId, title, body, tag }),
     paneLive: async (bot) => bot.paneId !== null && (await sessionSnapshot()).panes.some((pane) => pane.pane_id === bot.paneId),
+    // A swarm member talks to its swarm through `./tw-bot swarm`: without these rules every board read and post
+    // waited on an approval card (seen with a real Claude; a bot home's own allow rule does not apply to a session).
+    // Nothing else is allowed by it: the member's other commands and edits still ask.
+    launch: async (bot) => {
+      try { return (await swarms?.membership(bot.id)) ? { allowedTools: SWARM_CLI_RULES } : {}; } catch { return {}; }
+    },
   });
   /** The project companion (server/companion.ts): a read-only session per project, apart from the bots */
   const companions = new Companions({
@@ -1047,7 +1062,7 @@ export function createServer(
       return out;
     },
     notify: (title, body, paneId, tag) => push.announce({ pane_id: paneId, title, body, tag }),
-    changed: () => broadcastAll({ type: "bots-changed" }),
+    changed: () => { broadcastAll({ type: "bots-changed" }); swarms?.botStatusChanged(); },
     sessions: botSessions,
     // as conversation.ts finds a pane's transcript: herdr's hook names the session, else the pane's processes do
     paneClaudeSession: async (paneId) => {
@@ -1060,6 +1075,13 @@ export function createServer(
       return found !== null && CLAUDE_SESSION_ID.test(found) ? found : null;
     },
   });
+  swarms = new SwarmService({
+    dir: join(options.stateDir ?? defaultStateDir(), "swarms"),
+    env: process.env,
+    serverDir: import.meta.dir,
+    bots: swarmBots(botStore, bots, botSessions),
+  });
+  const swarmService = swarms;
 
   /** every new terminal gets a "pane N" name the agents in its workspace can address (docs/pane-mesh.md) */
   const paneMesh = createPaneMesh({
@@ -1135,9 +1157,12 @@ export function createServer(
 
       // the bot CLI carries its bot's own secret instead of the app's sign-in (server/bots/api.ts)
       if (pathname.startsWith("/api/bot-cli/")) {
+        // a swarm wait holds the request up to CLI_WAIT_MAX_MS; Bun's idle limit is at most 255 s
+        if (pathname === "/api/bot-cli/swarm-wait") bunServer.timeout(request, 250);
         return handleBotCliRequest(request, pathname, ip !== null && isLoopbackAddress(ip.address), bots, botStore, async () =>
           [...new Set((await sessionSnapshot()).panes.map((pane) => pane.cwd).filter((cwd): cwd is string => typeof cwd === "string" && existsSync(join(cwd, ".git"))))],
-          async (paneId) => noteOfPane(paneNotes, (await sessionSnapshot()).panes, paneId));
+          async (paneId) => noteOfPane(paneNotes, (await sessionSnapshot()).panes, paneId),
+          (action, botId, input) => handleSwarmCli(action, botId, input, swarmService));
       }
       if (requiresAuth(pathname) && !authenticated) {
         // The WS client never parses a body, so the upgrade refusal stays plain text.
@@ -1276,6 +1301,10 @@ export function createServer(
         // the project companion: its own routes, and its chat under /api/bots/<companion id>/
         const companion = await handleCompanionRequest(request, url, companions, readOnly);
         if (companion) return companion;
+      }
+      {
+        const swarmResponse = await handleSwarmRequest(request, url, swarmService, readOnly);
+        if (swarmResponse) return swarmResponse;
       }
       if (pathname === "/api/bots" || pathname.startsWith("/api/bots/")) { bunServer.timeout(request, 120); return handleBotsRequest(request, pathname, bots, botStore, readOnly, botSessions); }
       if (pathname === "/api/usage") return handleUsageRequest(request, url, usage);
@@ -2144,13 +2173,13 @@ export function createServer(
     for (const paneId of attachments.keys()) reconcileOutput(paneId);
   }, 100);
   outputTimer.unref();
-  if (options.bots !== false) bots.start();
+  if (options.bots !== false) { bots.start(); swarmService.start(); }
 
   return {
     port: server.port ?? 0,
     hostname,
     /** ends every bot session's Claude child; shutdown waits for it before the process exits */
-    closeBotSessions: async () => { await Promise.all([botSessions.closeAll(), companions.closeAll()]); },
+    closeBotSessions: async () => { await Promise.all([botSessions.closeAll(), companions.closeAll(), swarmService.stop()]); },
     stop: () => {
       clearInterval(outputTimer);
       void botSessions.closeAll();
@@ -2161,6 +2190,7 @@ export function createServer(
       openrig.dispose();
       collector.stop();
       bots.stop();
+      void swarmService.stop();
       omo.stop();
       machines?.stop();
       registration?.close();
