@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "abdc9a2b399fdc0a501135db0f2f725c69ac4079",
-  "reviewedHead": "cbaf19371fd793376d871aa9aa92e3d64d04f3bb",
+  "baselineCommit": "cbaf19371fd793376d871aa9aa92e3d64d04f3bb",
+  "reviewedHead": "604a8fa7b867fad5430077b6c176823365785177",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,35 +75,19 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "abdc9a2b399fdc0a501135db0f2f725c69ac4079",
+    "since": "cbaf19371fd793376d871aa9aa92e3d64d04f3bb",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
+      "scripts/install.sh",
+      "scripts/owned-install.ts",
+      "scripts/swarm-engine-install.test.ts",
       "shared/product.ts",
-      "src/assets/bot-beasts/basilisk.webp",
-      "src/assets/bot-beasts/bulgasari.webp",
-      "src/assets/bot-beasts/cerberus.webp",
-      "src/assets/bot-beasts/chimera.webp",
-      "src/assets/bot-beasts/cyclops.webp",
-      "src/assets/bot-beasts/dragon.webp",
-      "src/assets/bot-beasts/fenrir.webp",
-      "src/assets/bot-beasts/griffin.webp",
-      "src/assets/bot-beasts/haetae.webp",
-      "src/assets/bot-beasts/hydra.webp",
-      "src/assets/bot-beasts/jormungandr.webp",
-      "src/assets/bot-beasts/kraken.webp",
-      "src/assets/bot-beasts/kumiho.webp",
-      "src/assets/bot-beasts/manticore.webp",
-      "src/assets/bot-beasts/minotaur.webp",
-      "src/assets/bot-beasts/pegasus.webp",
-      "src/assets/bot-beasts/phoenix.webp",
-      "src/assets/bot-beasts/qilin.webp",
-      "src/assets/bot-beasts/sphinx.webp",
-      "src/assets/bot-beasts/thunderbird.webp"
+      "src/components/Composer.css"
     ],
-    "summary": "Automated review for v0.3.83 by tools/public-release/auto_release.sh. 25 file(s) changed since abdc9a2b399f. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(bots): the twenty default beasts are redrawn as cute monsters"
+    "summary": "Automated review for v0.3.84 by tools/public-release/auto_release.sh. 9 file(s) changed since cbaf19371fd7. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(install): the installer builds the swarm engine; the message box has no sideways bar"
   },
   "readiness": {
     "verified": [
