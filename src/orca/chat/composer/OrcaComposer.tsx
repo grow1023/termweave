@@ -23,7 +23,7 @@ export type ModelControl = (running: { model: string | null; effort: string | nu
 export interface OrcaComposerProps extends Omit<ComposerProps, "renderFrame"> {
   modelControl?: ModelControl;
   /**
-   * false: no attach button and no file input (a chat with no upload route, such as a session bot's).
+   * false: no attach button and no file input (a chat with no upload route, such as the companion's).
    * A pasted or dropped file still goes to `onUploadImage`, which refuses it with its own message.
    */
   attach?: boolean;
@@ -120,7 +120,7 @@ function OrcaComposerFrame({ parts, attach, modelControl }: { parts: ComposerFra
       menus={menus}
       notices={hasNotices(parts) ? <Notices parts={parts} /> : undefined}
       attachments={parts.attachments.map((attachment) => (
-        <AttachmentChip key={attachment.id} name={attachment.name} previewUrl={attachment.previewUrl} state={attachment.state} onRemove={attachment.remove} />
+        <AttachmentChip key={attachment.id} name={attachment.name} previewUrl={attachment.previewUrl} state={attachment.state} error={attachment.error} onRemove={attachment.remove} />
       ))}
       footer={parts.dictation.recordingPill || undefined}
       dragging={parts.dragging}

@@ -1,9 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
+import { join } from "node:path";
 
 import { BOT_EFFORTS, BOT_MODEL, BOT_PERMISSION_MODES, isBotEffort, type BotPermissionMode, type JournalDirection, type PromptAnswer, type QuestionAnswer } from "../../shared/bots/chat.ts";
 import { BOT_AGENTS, BOT_ITEM_OPEN, BOT_ITEM_STATUSES, BOT_RUNTIMES, type BotAgent, type BotItemStatus, type BotRuntimeKind } from "../../shared/bots/types.ts";
 import { isBotAvatar } from "../../shared/bots/avatar.ts";
 import { badRequest, jsonResponse } from "../http.ts";
+import { PasteImageError, saveUploadedFile } from "../paste.ts";
 import { BotError, type BotNote, type BotRuntime } from "./runtime.ts";
 import { PAGE_MAX_LIMIT } from "./session/journal.ts";
 import { projectConversation } from "./session/project.ts";
@@ -148,6 +150,29 @@ export async function handleBotsRequest(request: Request, pathname: string, runt
     if (input.clientMessageId !== undefined && (typeof input.clientMessageId !== "string" || !UUID.test(input.clientMessageId))) return badRequest("invalid_message_id", "clientMessageId is a UUID");
     const id = str(input.clientMessageId) ?? undefined;
     return answer(() => runtime.ownerMessage(botId, text, id));
+  }
+  // an image (or file) the owner attached in a session bot's chat: it goes into the bot's home, the cwd its
+  // Claude runs in, so the `@path` in the message reads without a permission prompt; the pane route's limits apply
+  if (request.method === "POST" && section === "image" && key === undefined) {
+    const bot = store.bot(botId);
+    if (bot?.runtime !== "session") return badRequest("not_session_bot", "this bot has no chat session");
+    const input = await body(request);
+    if (input instanceof Response) return input;
+    if ((input.content_type !== undefined && typeof input.content_type !== "string")
+      || (input.data_base64 !== undefined && typeof input.data_base64 !== "string")
+      || (input.name !== undefined && typeof input.name !== "string")) {
+      return badRequest("invalid_image", "content_type, data_base64 and name must be strings");
+    }
+    try {
+      const path = await saveUploadedFile(
+        { contentType: str(input.content_type) ?? "", dataBase64: str(input.data_base64) ?? "", name: str(input.name) ?? undefined },
+        () => join(bot.home, ".termweave"),
+      );
+      return jsonResponse({ ok: true, path });
+    } catch (error) {
+      if (error instanceof PasteImageError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+      return jsonResponse({ error: { code: "bot_failed", message: error instanceof Error ? error.message : String(error) } }, 500);
+    }
   }
   if (request.method === "POST" && section === "open") {
     if (store.bot(botId)?.runtime === "session") return jsonResponse({ session: true });

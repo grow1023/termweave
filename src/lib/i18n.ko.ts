@@ -1704,6 +1704,8 @@ export const KO: Record<string, string> = {
   "Dismissed: {tool}": "닫음: {tool}",
   "Error: {text}": "오류: {text}",
   "Images cannot be sent to this bot yet.": "이 봇에는 아직 이미지를 보낼 수 없습니다.",
+  "The file is too large to attach (8 MB at most).": "파일이 너무 커서 첨부할 수 없습니다(최대 8MB).",
+  "The file is empty.": "파일이 비어 있습니다.",
   "Keep planning": "계획 계속 다듬기",
   "Kept planning": "계획을 계속 다듬도록 함",
   "Messages not in the chat yet": "아직 대화에 들어가지 않은 메시지",

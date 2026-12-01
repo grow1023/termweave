@@ -1706,6 +1706,8 @@ export const JA: Record<string, string> = {
   "Dismissed: {tool}": "閉じました: {tool}",
   "Error: {text}": "エラー: {text}",
   "Images cannot be sent to this bot yet.": "このボットにはまだ画像を送れません。",
+  "The file is too large to attach (8 MB at most).": "ファイルが大きすぎて添付できません(最大 8 MB)。",
+  "The file is empty.": "ファイルが空です。",
   "Keep planning": "計画を続ける",
   "Kept planning": "計画を続けるよう伝えました",
   "Messages not in the chat yet": "まだ会話に入っていないメッセージ",

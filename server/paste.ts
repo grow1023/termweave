@@ -64,6 +64,23 @@ export async function savePaneImage(options: {
   /** the file's own name: any type is accepted, and one that is not a pasted image keeps it */
   name?: string;
 }): Promise<string> {
+  return saveUploadedFile(options, async () => {
+    const snapshot = await sessionSnapshot();
+    const pane = snapshot.panes.find((candidate) => candidate.pane_id === options.paneId);
+    if (!pane) throw new HerdrError("pane_not_found", `pane ${options.paneId} not found`);
+    return join(pane.cwd ?? join(tmpdir(), "termweave"), ".termweave");
+  });
+}
+
+/**
+ * Validates one uploaded file and writes it into the directory `directoryFor` gives (asked
+ * only after the bytes pass); resolves to the absolute path. A session bot's chat uses it
+ * with `<bot home>/.termweave`, inside the cwd its Claude runs in.
+ */
+export async function saveUploadedFile(
+  options: { contentType: string; dataBase64: string; name?: string },
+  directoryFor: () => Promise<string> | string,
+): Promise<string> {
   const imageExtension = EXTENSIONS[options.contentType];
   const named = imageExtension === undefined ? storedName(options.name) : null;
   // cheap pre-check: reject the ENCODED length before allocating the decode buffer,
@@ -79,11 +96,7 @@ export async function savePaneImage(options: {
     throw new PasteImageError("image_too_large", `file exceeds ${MAX_IMAGE_BYTES} bytes`, 413);
   }
 
-  const snapshot = await sessionSnapshot();
-  const pane = snapshot.panes.find((candidate) => candidate.pane_id === options.paneId);
-  if (!pane) throw new HerdrError("pane_not_found", `pane ${options.paneId} not found`);
-
-  const directory = join(pane.cwd ?? join(tmpdir(), "termweave"), ".termweave");
+  const directory = await directoryFor();
   mkdirSync(directory, { recursive: true });
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   const unique = `${stamp}-${crypto.randomUUID().slice(0, 8)}`;

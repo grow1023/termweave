@@ -2,6 +2,7 @@
 // screens themselves are Orca's; this file stands where Orca's store and runtime RPC stood.
 import type { BotChatStatus, BotEffort, BotModelOption, BotPermissionMode, JournalDirection, JournalPage, PromptAnswer, QueuedMessage } from "../../../shared/bots/chat.ts";
 import type { Bot, BotAgent, BotAutomation, BotItem, BotRuntimeKind } from "../../../shared/bots/types.ts";
+import { base64FromBytes } from "../../lib/api.ts";
 import { reloadBots } from "../../lib/bots.ts";
 import type { Translate } from "../../lib/i18n.ts";
 
@@ -31,6 +32,8 @@ export function botErrorText(failure: unknown, t: Translate): string {
     case "note_too_long": return t("The text is too long (40,000 characters at most).");
     case "action_failed": return t("The terminal action failed: {why}", { why: message });
     case "read_only": return t("This device can only watch.");
+    case "image_too_large": return t("The file is too large to attach (8 MB at most).");
+    case "empty_image": return t("The file is empty.");
     case "sessions_unavailable": return t("This server cannot run chat bots. Create the bot as a terminal bot, or start the app's server with chat sessions turned on.");
     default: return message;
   }
@@ -99,6 +102,12 @@ export const botsApi = {
   writeNote: (botId: string, note: BotNote, text: string) => call<unknown>("PUT", `/${botId}/notes/${note}`, { text }),
   /** a session bot's chat: one journal page with its status and queue */
   chat: (botId: string, page: BotChatPageQuery) => call<BotChatPage>("GET", `/${botId}/chat?${chatQuery(page)}`),
+  /** an image or file for a session bot's chat: stored in the bot's home, answers the path its message mentions */
+  uploadImage: async (botId: string, file: Blob): Promise<string> => {
+    const data_base64 = base64FromBytes(new Uint8Array(await file.arrayBuffer()));
+    const name = file instanceof File ? { name: file.name } : {};
+    return (await call<{ path: string }>("POST", `/${botId}/image`, { content_type: file.type, data_base64, ...name })).path;
+  },
   /** stops a session bot's running turn */
   stop: (botId: string) => call<{ cancelled: boolean }>("POST", `/${botId}/stop`),
   /** the owner's answer to an approval or question row; a second answer is refused (409, already answered) */

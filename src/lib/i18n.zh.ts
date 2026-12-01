@@ -1708,6 +1708,8 @@ export const ZH: Record<string, string> = {
   "Dismissed: {tool}": "已关闭:{tool}",
   "Error: {text}": "错误:{text}",
   "Images cannot be sent to this bot yet.": "暂时无法向此机器人发送图片。",
+  "The file is too large to attach (8 MB at most).": "文件太大，无法附加(最大 8 MB)。",
+  "The file is empty.": "文件为空。",
   "Keep planning": "继续规划",
   "Kept planning": "已要求继续规划",
   "Messages not in the chat yet": "尚未进入对话的消息",

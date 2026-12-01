@@ -11,7 +11,7 @@ export function BotPage({ botId, readOnly, connected }: { botId: string; readOnl
     <div className="terminal-stack is-chat bot-page" data-bot-page={botId}>
       <BotSide botId={botId} readOnly={readOnly} />
       <div className="terminal-surface">
-        <SessionChat key={botId} botId={botId} readOnly={readOnly} connected={connected} />
+        <SessionChat key={botId} botId={botId} readOnly={readOnly} connected={connected} attachFiles />
       </div>
     </div>
   );

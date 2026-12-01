@@ -90,7 +90,7 @@ export interface ComposerFrameParts {
   quickReplies: ReactNode;
   /** The OmO background-task button (draws nothing for other agents). */
   backgroundTasks: ReactNode;
-  attachments: { id: number; name: string; previewUrl: string; state: "uploading" | "ready" | "error"; remove: () => void }[];
+  attachments: { id: number; name: string; previewUrl: string; state: "uploading" | "ready" | "error"; error: string | null; remove: () => void }[];
   openFilePicker: () => void;
   dictation: { shown: boolean; micButton: ReactNode; recordingPill: ReactNode };
   dragging: boolean;
@@ -160,6 +160,8 @@ type Attachment = {
   previewUrl: string;
   path: string | null;
   state: "uploading" | "ready" | "error";
+  /** why the upload failed: the tile's title, so the owner sees the reason on the red tile */
+  error?: string;
 };
 
 function readSlashUsage(): Record<string, number> {
@@ -567,10 +569,11 @@ export function Composer({
         } catch (error) {
           if (!mounted.current) break;
           if (removedAttachments.current.has(attachment.id)) continue;
+          const reason = error instanceof Error ? error.message : String(error);
           setAttachments((current) =>
-            current.map((item) => (item.id === attachment.id ? { ...item, state: "error" } : item)),
+            current.map((item) => (item.id === attachment.id ? { ...item, state: "error", error: reason } : item)),
           );
-          setNote(error instanceof Error ? error.message : String(error));
+          setNote(reason);
         }
       }
     },
@@ -897,7 +900,7 @@ export function Composer({
         choose: (index) => { const choice = choices[index]; if (choice !== undefined && trigger) selectCompletion(choice, trigger); },
       },
       attachments: attachments.map((attachment) => ({
-        id: attachment.id, name: attachment.file.name, previewUrl: attachment.previewUrl, state: attachment.state, remove: () => removeAttachment(attachment),
+        id: attachment.id, name: attachment.file.name, previewUrl: attachment.previewUrl, state: attachment.state, error: attachment.error ?? null, remove: () => removeAttachment(attachment),
       })),
       openFilePicker: () => fileInputRef.current?.click(),
       dictation: { shown: dictation.shown, micButton, recordingPill },
@@ -949,7 +952,7 @@ export function Composer({
         {attachments.length > 0 && (
           <div className="composer-attachments" aria-label={t("Attached files")}>
             {attachments.map((attachment) => (
-              <div className={`composer-attachment is-${attachment.state}`} key={attachment.id}>
+              <div className={`composer-attachment is-${attachment.state}`} key={attachment.id} title={attachment.error}>
                 {attachment.previewUrl ? <img src={attachment.previewUrl} alt={attachment.file.name} />
                   : <span className="composer-attachment-file" title={attachment.file.name}><FileText aria-hidden="true" /><span>{attachment.file.name}</span></span>}
                 <span className="composer-attachment-state">

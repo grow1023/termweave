@@ -12,6 +12,8 @@ export interface AttachmentChipProps {
   /** An object URL for an image, "" for a file without a thumbnail (TermWeave's PREVIEW_TYPES). */
   previewUrl: string;
   state: AttachmentState;
+  /** why a failed upload failed: shown in the tile's title and read out with "Failed" */
+  error?: string | null;
   onRemove: () => void;
 }
 
@@ -20,10 +22,11 @@ export interface AttachmentChipProps {
  * number badge. The remove button keeps TermWeave's name "Remove {file}"; on a coarse pointer its
  * hit area grows to 44px around the 16px dot without changing the look.
  */
-export function AttachmentChip({ name, previewUrl, state, onRemove }: AttachmentChipProps) {
+export function AttachmentChip({ name, previewUrl, state, error, onRemove }: AttachmentChipProps) {
   const t = useT();
   const pending = state === "uploading";
-  const stateLabel = state === "uploading" ? t("Uploading") : state === "error" ? t("Failed") : t("Attached");
+  const failed = state === "error" ? (error ? `${t("Failed")}: ${error}` : t("Failed")) : null;
+  const stateLabel = state === "uploading" ? t("Uploading") : failed ?? t("Attached");
   return (
     <div className="relative size-14 shrink-0" data-attachment-state={state}>
       <div

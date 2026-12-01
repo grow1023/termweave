@@ -8,6 +8,7 @@ import type { AgentStatus } from "../../../../shared/protocol.ts";
 import { useT, type Translate } from "../../../lib/i18n.ts";
 import { useSettings } from "../../../lib/settings.ts";
 import { BotAvatar } from "../../bots/BotAvatar.tsx";
+import { botErrorText, botsApi } from "../../bots/data.ts";
 import { useChatScrollBinding } from "../adapter/use-conversation-feed.ts";
 import { BotModelPicker, useChatBotParts, type RenderApproval } from "../bot/index.ts";
 import { OrcaComposer } from "../composer/index.ts";
@@ -37,6 +38,8 @@ export interface SessionChatProps {
   className?: string;
   /** the model picker of a chat that is not a bot's (the companion); it sits in the composer where a bot's does */
   modelControl?: ModelControl;
+  /** images and files go to the bot (POST /api/bots/<id>/image, into its home); false: the chat has no upload route (the companion) */
+  attachFiles?: boolean;
 }
 
 /**
@@ -102,7 +105,7 @@ function StatusLines({ connected, status, hold, stopError }: { connected: boolea
 }
 
 /** Fills its parent (`absolute inset-0` inside a positioned box, as OrcaChat does). */
-export function SessionChat({ botId, readOnly, connected, emptyText, className, modelControl }: SessionChatProps) {
+export function SessionChat({ botId, readOnly, connected, emptyText, className, modelControl, attachFiles = false }: SessionChatProps) {
   const t = useT();
   const { settings } = useSettings();
   const scroll = useChatScrollBinding();
@@ -120,8 +123,11 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
   const turn = useMemo(() => turnState(shown, agentStatus), [shown, agentStatus]);
   // no tool output is cut by reference in the journal, so nothing asks for this; it refuses plainly if something does
   const loadFullOutput = useCallback(async (): Promise<string> => { throw new Error(t("The full output is not available for this bot.")); }, [t]);
-  // no route takes an image for a session bot: the composer draws no attach control, and a pasted or dropped image is refused
-  const onUploadImage = useCallback(async (): Promise<string> => { throw new Error(t("Images cannot be sent to this bot yet.")); }, [t]);
+  // a bot's image lands in its home, the cwd its Claude reads from; a chat with no upload route refuses a pasted or dropped one
+  const onUploadImage = useCallback(async (file: File): Promise<string> => {
+    if (!attachFiles) throw new Error(t("Images cannot be sent to this bot yet."));
+    try { return await botsApi.uploadImage(botId, file); } catch (error) { throw new Error(botErrorText(error, t)); }
+  }, [attachFiles, botId, t]);
   const name = bot.context?.bot.name ?? "";
   // the owner's own message is at the end: sending goes there, as the pane chat does on a send
   const { send } = session;
@@ -147,7 +153,7 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
             <div className="session-chat-composer contents">
               {/* drafts are kept per bot: the composer keys them by this id */}
               <OrcaComposer paneId={`bot:${botId}`} connected={connected} agent="claude" agentStatus={agentStatus}
-                attach={false} completions={false}
+                attach={attachFiles} completions={false}
                 modelControl={bot.context ? (running) => <BotModelPicker bot={bot.context!.bot} readOnly={readOnly} running={running} /> : modelControl} onSend={onSend} onAbort={session.stop} onUploadImage={onUploadImage} />
             </div>
           )}
