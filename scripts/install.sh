@@ -109,6 +109,10 @@ check_prereqs() {
   else
     miss "herdr not found. Fix: curl -fsSL https://herdr.dev/install.sh | sh   (or rerun with --yes; docs: https://herdr.dev/docs/install/)"; missing=1
   fi
+
+  # optional: the swarm engine is built from swarm-engine/ when Rust is here
+  if command -v cargo >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/cargo" ]; then ok "cargo (builds the swarm engine)"
+  else say "note  cargo not found: swarms stay off (optional; install Rust from https://rustup.rs, then install again)"; fi
 }
 
 check_prereqs
