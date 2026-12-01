@@ -1,21 +1,22 @@
 // From stablyai/orca (MIT, Copyright (c) 2026 Lovecast Inc.), src/renderer/src/components/bots/BotPicturePicker.tsx, NewBotPictureButton.tsx, BotPictureButton.tsx and BotPictureLook.tsx; adapted for TermWeave.
-// The picture picker: TermWeave's twenty beasts of myth, then ten cute baby creatures of myth. No uploads, outfits, tile colours or generated faces.
-import { Pencil } from "lucide-react";
-import { useState } from "react";
+// The picture picker: one titled row per set (beasts of myth, cute creatures, little robots, animal explorers, friendly monsters), each row scrolling sideways. No uploads, outfits, tile colours or generated faces.
+import { Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { BOT_CUTE_MASCOT_IDS, BOT_MASCOT_IDS, botMascot, type BotMascotId } from "../../../../shared/bots/avatar.ts";
+import { BOT_MASCOT_GROUPS, botMascot, type BotMascotGroupKey, type BotMascotId } from "../../../../shared/bots/avatar.ts";
 import { mascotSrc } from "../../../components/BotVisuals.tsx";
 import { useT } from "../../../lib/i18n.ts";
 import { cn } from "../../cn.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover.tsx";
 import { BotAvatarTile } from "../BotAvatar.tsx";
+import { findPicture, movePictureFocus } from "./picture-rows.ts";
 
 export interface PictureChoice {
   /** `mascot:<id>` */
   avatar: string;
 }
 
-/** The beasts of myth, then the cute set, each under its own heading; a pick is reported at once. */
+/** Every set as a titled row of tiles, in BOT_MASCOT_GROUPS order; a pick is reported at once. */
 export function PictureChoices({ value, onPick }: { value: PictureChoice; onPick: (next: PictureChoice) => void }) {
   const t = useT();
   const mascot = botMascot({ id: "", avatar: value.avatar });
@@ -51,35 +52,188 @@ export function PictureChoices({ value, onPick }: { value: PictureChoice; onPick
     case "selkie": return t("Baby selkie");
     case "cockatrice": return t("Baby cockatrice");
     case "baku": return t("Baby baku");
+    case "rivet": return t("Rivet robot");
+    case "gear": return t("Gear robot");
+    case "dynamo": return t("Lightning robot");
+    case "piston": return t("Piston robot");
+    case "gauge": return t("Dial robot");
+    case "bulb": return t("Light bulb robot");
+    case "screen": return t("Screen robot");
+    case "magnet": return t("Magnet robot");
+    case "astrocat": return t("Astronaut cat");
+    case "diverotter": return t("Diver otter");
+    case "pilotowl": return t("Pilot owl");
+    case "climbergoat": return t("Climber goat");
+    case "captainwalrus": return t("Captain walrus");
+    case "rangerhippo": return t("Explorer hippo");
+    case "arcticpenguin": return t("Polar explorer penguin");
+    case "cavemole": return t("Cave explorer mole");
+    case "slime": return t("Slime monster");
+    case "fuzzy": return t("Fuzzy monster");
+    case "bigmouth": return t("Big-mouth monster");
+    case "trieye": return t("Three-eyed monster");
+    case "potato": return t("Potato monster");
+    case "moss": return t("Moss monster");
+    case "cloud": return t("Cloud monster");
+    case "rock": return t("Rock monster");
     }
   };
-  const tiles = (ids: readonly BotMascotId[], label: string) => (
-    <div role="group" aria-label={label} className="flex flex-col gap-2">
-      <div aria-hidden className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
-        {ids.map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={name(id)}
-            title={name(id)}
-            aria-pressed={id === mascot}
-            onClick={() => onPick({ avatar: `mascot:${id}` })}
-            className={cn(
-              "aspect-square min-h-11 w-full cursor-pointer rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              id === mascot && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
-            )}
-          >
-            <BotAvatarTile src={mascotSrc(id)} fallback="" className="size-full rounded-[inherit]" />
-          </button>
-        ))}
-      </div>
+  const title = (key: BotMascotGroupKey): string => {
+    switch (key) {
+    case "beasts": return t("Beasts of myth");
+    case "cute": return t("Cute creatures");
+    case "robots": return t("Little robots");
+    case "explorers": return t("Animal explorers");
+    case "monsters": return t("Friendly monsters");
+    }
+  };
+  const rows = BOT_MASCOT_GROUPS.map((group) => group.ids);
+  // One tab stop for all the tiles (the chosen one at first); arrow keys move inside and between rows.
+  const [active, setActive] = useState<BotMascotId>(mascot);
+  const tileRefs = useRef(new Map<BotMascotId, HTMLButtonElement>());
+  const chosenRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    // Open with the chosen picture in view, centred in its row and inside the popup's list. Waits two
+    // frames: on mount the popup has no size or place yet (measured: the row stayed at its start).
+    const reveal = () => {
+      const tile = chosenRef.current;
+      const row = tile?.parentElement;
+      if (!tile || !row) return;
+      const at = tile.getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      row.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2);
+      const list = row.closest<HTMLElement>(".overflow-y-auto");
+      if (!list) return;
+      const shown = tile.getBoundingClientRect();
+      const view = list.getBoundingClientRect();
+      if (shown.bottom > view.bottom) list.scrollTop += shown.bottom - view.bottom + 12;
+      else if (shown.top < view.top) list.scrollTop -= view.top - shown.top + 12;
+    };
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(reveal); });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, id: BotMascotId) => {
+    const at = findPicture(rows, id);
+    const next = at && movePictureFocus(rows.map((ids) => ids.length), at, event.key);
+    if (!next) return;
+    event.preventDefault();
+    const target = rows[next.row]![next.col]!;
+    setActive(target);
+    tileRefs.current.get(target)?.focus();
+  };
+  return (
+    <div role="group" aria-label={t("Picture")} className="flex flex-col gap-3">
+      {BOT_MASCOT_GROUPS.map((group) => (
+        <PictureRow key={group.key} label={title(group.key)}>
+          {group.ids.map((id) => (
+            <button
+              key={id}
+              ref={(node) => {
+                if (node) tileRefs.current.set(id, node);
+                else tileRefs.current.delete(id);
+                if (id === mascot) chosenRef.current = node;
+              }}
+              type="button"
+              aria-label={name(id)}
+              title={name(id)}
+              aria-pressed={id === mascot}
+              tabIndex={id === active ? 0 : -1}
+              onFocus={() => setActive(id)}
+              onKeyDown={(event) => onKeyDown(event, id)}
+              onClick={() => onPick({ avatar: `mascot:${id}` })}
+              className={cn(
+                "relative size-14 shrink-0 cursor-pointer snap-start rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                id === mascot && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
+              )}
+            >
+              <BotAvatarTile src={mascotSrc(id)} fallback="" className="size-full rounded-[inherit]" />
+              {id === mascot ? (
+                <span aria-hidden className="absolute -right-1 -bottom-1 flex size-[18px] items-center justify-center rounded-full bg-foreground text-background shadow-[0_0_0_2px_var(--popover)]">
+                  <Check className="size-3" strokeWidth={3} />
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </PictureRow>
+      ))}
     </div>
   );
+}
+
+/**
+ * One set's title and its tiles in a single row that scrolls sideways, snapping to a tile. Back and
+ * forward buttons sit beside the title, since a plain mouse wheel only scrolls the list up and down.
+ */
+function PictureRow({ label, children }: { label: string; children: ReactNode }) {
+  const t = useT();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [ends, setEnds] = useState({ start: true, end: true });
+  const measure = useCallback(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const start = row.scrollLeft <= 1;
+    const end = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+    setEnds((was) => (was.start === start && was.end === end ? was : { start, end }));
+  }, []);
+  useEffect(() => {
+    measure();
+    const row = rowRef.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [measure]);
+  const page = (direction: -1 | 1) => {
+    const row = rowRef.current;
+    if (row) row.scrollBy({ left: direction * Math.max(56, row.clientWidth - 64), behavior: "smooth" });
+  };
+  useEffect(() => {
+    // A sideways trackpad swipe scrolls the row here: the dialog's scroll lock would swallow it. The
+    // listener is native and not passive so preventDefault holds (React's onWheel is passive), and
+    // snapping pauses during the swipe, or each few-pixel step would snap back to the same tile.
+    const row = rowRef.current;
+    if (!row) return;
+    let timer = 0;
+    const onWheel = (event: globalThis.WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      const before = row.scrollLeft;
+      row.style.scrollSnapType = "none";
+      row.scrollLeft = before + event.deltaX;
+      if (row.scrollLeft !== before) event.preventDefault();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { row.style.scrollSnapType = ""; }, 150);
+    };
+    row.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      row.removeEventListener("wheel", onWheel);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  // On a touch screen the buttons stay, at 44 px: a swipe inside the popup may be held by the dialog's
+  // scroll lock, and the buttons reach every tile either way.
+  const arrow = "flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent pointer-coarse:size-11";
   return (
-    <div role="group" aria-label={t("Picture")} className="flex flex-col gap-4">
-      {tiles(BOT_MASCOT_IDS, t("Beasts of myth"))}
-      {tiles(BOT_CUTE_MASCOT_IDS, t("Cute creatures"))}
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-h-6 items-center gap-1 px-1">
+        <div aria-hidden className="min-w-0 flex-1 text-xs font-medium break-keep text-muted-foreground [overflow-wrap:anywhere]">{label}</div>
+        {ends.start && ends.end ? null : (
+          <>
+            <button type="button" tabIndex={-1} aria-label={t("Scroll left")} title={t("Scroll left")} disabled={ends.start} onClick={() => page(-1)} className={arrow}>
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
+            <button type="button" tabIndex={-1} aria-label={t("Scroll right")} title={t("Scroll right")} disabled={ends.end} onClick={() => page(1)} className={arrow}>
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+          </>
+        )}
+      </div>
+      <div
+        ref={rowRef}
+        onScroll={measure}
+        className="scrollbar-sleek flex min-w-0 snap-x snap-mandatory scroll-px-1.5 gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain p-1.5"
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -133,7 +287,7 @@ export function PictureButton({ value, onPick, variant, disabled = false, label 
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} wheelScroll className="flex max-h-(--radix-popover-content-available-height) w-[min(20rem,var(--radix-popover-content-available-width))] flex-col">
-        <div className="scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
+        <div className="scrollbar-sleek min-h-0 scroll-py-3 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
           <PictureChoices value={value} onPick={onPick} />
         </div>
       </PopoverContent>
