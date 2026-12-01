@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "ceeb3666d7e4b43019e0faff01654946b7521ed9",
-  "reviewedHead": "d48b8e99f3842f1158fa73bb776c0f7629287ac2",
+  "baselineCommit": "d48b8e99f3842f1158fa73bb776c0f7629287ac2",
+  "reviewedHead": "53b8bf5de7a8a1a5746df7de99fc380f878cec15",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,18 +75,49 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "ceeb3666d7e4b43019e0faff01654946b7521ed9",
+    "since": "d48b8e99f3842f1158fa73bb776c0f7629287ac2",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
-      "server/bots/session/connection.ts",
-      "server/bots/session/session.test.ts",
-      "server/bots/session/session.ts",
-      "shared/product.ts"
+      "shared/bots/avatar.test.ts",
+      "shared/bots/avatar.ts",
+      "shared/product.ts",
+      "src/assets/bot-beasts/arcticpenguin.webp",
+      "src/assets/bot-beasts/astrocat.webp",
+      "src/assets/bot-beasts/bigmouth.webp",
+      "src/assets/bot-beasts/bulb.webp",
+      "src/assets/bot-beasts/captainwalrus.webp",
+      "src/assets/bot-beasts/cavemole.webp",
+      "src/assets/bot-beasts/climbergoat.webp",
+      "src/assets/bot-beasts/cloud.webp",
+      "src/assets/bot-beasts/diverotter.webp",
+      "src/assets/bot-beasts/dynamo.webp",
+      "src/assets/bot-beasts/fuzzy.webp",
+      "src/assets/bot-beasts/gauge.webp",
+      "src/assets/bot-beasts/gear.webp",
+      "src/assets/bot-beasts/magnet.webp",
+      "src/assets/bot-beasts/moss.webp",
+      "src/assets/bot-beasts/pilotowl.webp",
+      "src/assets/bot-beasts/piston.webp",
+      "src/assets/bot-beasts/potato.webp",
+      "src/assets/bot-beasts/rangerhippo.webp",
+      "src/assets/bot-beasts/rivet.webp",
+      "src/assets/bot-beasts/rock.webp",
+      "src/assets/bot-beasts/screen.webp",
+      "src/assets/bot-beasts/slime.webp",
+      "src/assets/bot-beasts/trieye.webp",
+      "src/components/BotVisuals.tsx",
+      "src/lib/i18n.ja.ts",
+      "src/lib/i18n.ko.ts",
+      "src/lib/i18n.zh.ts",
+      "src/orca/bots/settings/BotPicturePicker.tsx",
+      "src/orca/bots/settings/picture-rows.test.ts",
+      "src/orca/bots/settings/picture-rows.ts",
+      "src/orca/i18n/settings.json"
     ],
-    "summary": "Automated review for v0.3.80 by tools/public-release/auto_release.sh. 8 file(s) changed since ceeb3666d7e4. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(chat): Send now no longer stops the running work; the message joins the turn at its next step"
+    "summary": "Automated review for v0.3.81 by tools/public-release/auto_release.sh. 39 file(s) changed since d48b8e99f384. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(bots): three new picture sets, and a picker with one sideways row per set"
   },
   "readiness": {
     "verified": [
