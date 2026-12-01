@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "cbaf19371fd793376d871aa9aa92e3d64d04f3bb",
-  "reviewedHead": "604a8fa7b867fad5430077b6c176823365785177",
+  "baselineCommit": "604a8fa7b867fad5430077b6c176823365785177",
+  "reviewedHead": "078e4d16a97bd9ac3d2dae52efa297f381ac300b",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,19 +75,28 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "cbaf19371fd793376d871aa9aa92e3d64d04f3bb",
+    "since": "604a8fa7b867fad5430077b6c176823365785177",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
-      "scripts/install.sh",
-      "scripts/owned-install.ts",
-      "scripts/swarm-engine-install.test.ts",
+      "server/bots/api.ts",
+      "server/bots/image.test.ts",
+      "server/paste.ts",
       "shared/product.ts",
-      "src/components/Composer.css"
+      "src/components/Composer.tsx",
+      "src/lib/api.ts",
+      "src/lib/i18n.ja.ts",
+      "src/lib/i18n.ko.ts",
+      "src/lib/i18n.zh.ts",
+      "src/orca/bots/BotPage.tsx",
+      "src/orca/bots/data.ts",
+      "src/orca/chat/composer/AttachmentChip.tsx",
+      "src/orca/chat/composer/OrcaComposer.tsx",
+      "src/orca/chat/session/SessionChat.tsx"
     ],
-    "summary": "Automated review for v0.3.84 by tools/public-release/auto_release.sh. 9 file(s) changed since cbaf19371fd7. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- feat(install): the installer builds the swarm engine; the message box has no sideways bar"
+    "summary": "Automated review for v0.3.85 by tools/public-release/auto_release.sh. 18 file(s) changed since 604a8fa7b867. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(bots): images and files attach in a session bot's chat"
   },
   "readiness": {
     "verified": [
