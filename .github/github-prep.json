@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "52c1a24382ef5aeb711eab0e641029494fe63b8a",
-  "reviewedHead": "ceeb3666d7e4b43019e0faff01654946b7521ed9",
+  "baselineCommit": "ceeb3666d7e4b43019e0faff01654946b7521ed9",
+  "reviewedHead": "d48b8e99f3842f1158fa73bb776c0f7629287ac2",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,26 +75,18 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "52c1a24382ef5aeb711eab0e641029494fe63b8a",
+    "since": "ceeb3666d7e4b43019e0faff01654946b7521ed9",
     "files": [
       "CHANGELOG.termweave.md",
       "CITATION.cff",
       "herdr-plugin.toml",
       "package.json",
-      "shared/product.ts",
-      "src/assets/bot-beasts/baku.webp",
-      "src/assets/bot-beasts/cockatrice.webp",
-      "src/assets/bot-beasts/dokkaebi.webp",
-      "src/assets/bot-beasts/jackalope.webp",
-      "src/assets/bot-beasts/kappa.webp",
-      "src/assets/bot-beasts/merling.webp",
-      "src/assets/bot-beasts/selkie.webp",
-      "src/assets/bot-beasts/tanuki.webp",
-      "src/assets/bot-beasts/unicorn.webp",
-      "src/assets/bot-beasts/yeti.webp",
-      "src/orca/bots/settings/BotPicturePicker.tsx"
+      "server/bots/session/connection.ts",
+      "server/bots/session/session.test.ts",
+      "server/bots/session/session.ts",
+      "shared/product.ts"
     ],
-    "summary": "Automated review for v0.3.79 by tools/public-release/auto_release.sh. 16 file(s) changed since 52c1a24382ef. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(bots): the picture popup scrolls inside the window, and the ten cute pictures are redrawn"
+    "summary": "Automated review for v0.3.80 by tools/public-release/auto_release.sh. 8 file(s) changed since ceeb3666d7e4. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(chat): Send now no longer stops the running work; the message joins the turn at its next step"
   },
   "readiness": {
     "verified": [
