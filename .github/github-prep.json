@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "60dd7931359749d68ffdde88ccdaf3d40212f8e7",
-  "reviewedHead": "d5993748c0113455d26ee5ed7aa0892c4e05677d",
+  "baselineCommit": "d5993748c0113455d26ee5ed7aa0892c4e05677d",
+  "reviewedHead": "fbb20acd191ec9a0734224a0aefc88dc7d1fb739",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,35 +75,9 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "60dd7931359749d68ffdde88ccdaf3d40212f8e7",
-    "files": [
-      "CHANGELOG.termweave.md",
-      "CITATION.cff",
-      "herdr-plugin.toml",
-      "package.json",
-      "server/companion-upload.test.ts",
-      "server/companion.ts",
-      "server/index.ts",
-      "server/voice.bot-live.test.ts",
-      "server/voice.ts",
-      "shared/product.ts",
-      "src/components/Companion.tsx",
-      "src/components/CompanionVoice.bot.test.ts",
-      "src/components/CompanionVoice.tsx",
-      "src/lib/geminiLive.tools.test.ts",
-      "src/lib/geminiLive.ts",
-      "src/lib/i18n.ja.ts",
-      "src/lib/i18n.ko.ts",
-      "src/lib/i18n.zh.ts",
-      "src/orca/bots/BotPage.tsx",
-      "src/orca/chat/markdown/ChatImages.tsx",
-      "src/orca/chat/session/SessionChat.tsx",
-      "src/orca/chat/session/attachments.test.ts",
-      "src/orca/chat/session/attachments.ts",
-      "src/orca/chat/session/rows-attachments.test.ts",
-      "src/orca/chat/session/rows-to-messages.ts"
-    ],
-    "summary": "Automated review for v0.3.89 by tools/public-release/auto_release.sh. 25 file(s) changed since 60dd79313597. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(chat): an attached file reads as a picture or a named chip, a drop anywhere on the chat attaches, and the companion takes attachments\n- fix(voice): an answer to a call the voice cancelled is spoken, not dropped\n- feat(bots): a spoken conversation in a session bot's chat"
+    "since": "d5993748c0113455d26ee5ed7aa0892c4e05677d",
+    "files": [],
+    "summary": "Automated review for v0.3.89 by tools/public-release/auto_release.sh. 0 file(s) changed since d5993748c011. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(chat): an attached file reads as a picture or a named chip, a drop anywhere on the chat attaches, and the companion takes attachments\n- fix(voice): an answer to a call the voice cancelled is spoken, not dropped\n- feat(bots): a spoken conversation in a session bot's chat"
   },
   "readiness": {
     "verified": [
