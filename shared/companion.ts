@@ -61,11 +61,25 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b/g,
+  // Google API keys: the project brief and the terminal text go to Google's voice model
+  /\bAIza[0-9A-Za-z_-]{30,}/g,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
 ];
-const NAMED_SECRET = /(\b(?:authorization|bearer|token|api[_-]?key|secret|password|passwd)\b["']?\s*[:=]\s*["']?(?:bearer\s+)?)(?!\[masked\])[^\s"']{8,}/gi;
+// the name may be the tail of a longer one (GOOGLE_KEY, DB_PASSWORD, client-secret): `\b` alone missed those
+const NAMED_SECRET = /((?:\b|[A-Za-z0-9]*[_-])(?:authorization|bearer|token|api[_-]?key|key|secret|password|passwd|credentials?)\b["']?\s*[:=]\s*["']?(?:bearer\s+)?)(?!\[masked\])[^\s"']{8,}/gi;
 
 /** Terminal text with strings that look like credentials masked, before it goes to a model. */
 export function maskSecrets(text: string): string {
   const shaped = SECRET_PATTERNS.reduce((masked, pattern) => masked.replace(pattern, "[masked]"), text);
   return shaped.replace(NAMED_SECRET, (_match, lead: string) => `${lead}[masked]`);
+}
+
+/** One spoken lesson the tutor remembers (server/lesson-memory.ts). */
+export interface LessonEntry {
+  /** ISO time the lesson ended */
+  at: string;
+  topic: string;
+  understood: string;
+  unclear: string;
+  next: string;
 }

@@ -1319,7 +1319,7 @@ export function createServer(
       // a companion's voice knows its terminals; a session bot's voice only passes the owner's words to the bot
       if (pathname === "/api/voice/live") return handleVoiceLive(request, voice, async (id) => {
         const bot = botStore.bot(id);
-        if (bot?.runtime !== "session") return companions.context(id);
+        if (bot?.runtime !== "session") return companions.liveContext(id);
         return { bot: `The bot's name: ${bot.name}.${bot.purpose ? ` What it is for, in the owner's words: ${bot.purpose.slice(0, 500)}` : ""}` };
       });
       if (pathname === "/api/voice" || pathname.startsWith("/api/voice/")) { bunServer.timeout(request, 120); return handleVoiceRequest(request, pathname, voice); }

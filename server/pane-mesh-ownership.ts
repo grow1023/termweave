@@ -142,7 +142,10 @@ export function protectOwnershipState(directory: string): string {
   return realpathSync(path);
 }
 export function assertPrivateFile(path: string): void {
-  const info = lstatSync(path);
+  let info = lstatSync(path);
+  // nlink 0: another process renamed over this name between the lookup and the stat (two first starts
+  // both publish the sentinel), so the stat saw the replaced, unlinked inode. Look at what the name holds now.
+  for (let tries = 0; info.nlink === 0 && tries < 3; tries++) info = lstatSync(path);
   if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || (POSIX_MODES && (info.mode & 0o077) !== 0) || (process.getuid && info.uid !== process.getuid())) fail("unsafe_state");
 }
 function checkDatabaseHeader(path: string): void {

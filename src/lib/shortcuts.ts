@@ -16,6 +16,7 @@ export const SHORTCUTS = [
   { id: "settings", label: "Settings", keys: ["Mod", "Shift", ","] },
   { id: "toggle-bionic", label: "Toggle bionic reading", keys: ["Mod", "Shift", "E"] },
   { id: "companion", label: "Open or close the companion", keys: ["Mod", "Shift", "U"] },
+  { id: "companion-talk", label: "Talk with the companion (again to end)", keys: ["Mod", "Shift", "Y"] },
   // listed only: held, not dispatched; VoiceInput.tsx listens for it itself (isVoiceShortcut)
   { id: "voice", label: "Dictate (hold)", keys: ["Mod", "Shift", "Space"] },
 ] as const;
@@ -44,6 +45,7 @@ const KEY_TO_ID: Readonly<Record<string, ShortcutId>> = {
   ",": "settings",
   e: "toggle-bionic",
   u: "companion",
+  y: "companion-talk",
 };
 
 export function shortcutKeys(id: ShortcutId, overrides: ShortcutOverrides): string[] {
@@ -163,6 +165,10 @@ export function useShortcuts(actions: AppActions, enabled: boolean): void {
         case "companion":
           // Companion.tsx listens: it knows the viewed terminal
           window.dispatchEvent(new Event("termweave:companion-toggle"));
+          break;
+        case "companion-talk":
+          // opens the companion of the viewed terminal's project and starts the spoken conversation; again ends it
+          window.dispatchEvent(new Event("termweave:companion-talk"));
           break;
       }
     };

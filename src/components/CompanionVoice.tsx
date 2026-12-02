@@ -12,6 +12,7 @@ import { useT } from "../lib/i18n.ts";
 import { useSettings } from "../lib/settings.ts";
 import { fetchVoiceStatus, startVoiceLive } from "../lib/api.ts";
 import { startLive } from "../lib/geminiLive.ts";
+import { LESSONS_EVENT } from "./CompanionLessons.tsx";
 import { speechLang, useVoiceInput, VOICE_CONFIG_EVENT } from "../lib/voice.ts";
 
 const SPEAK_KEY = "termweave:companion-speak";
@@ -43,12 +44,17 @@ function storedSpeak(): boolean {
 
 type MicHelp = null | "ask" | "blocked" | "allowed";
 
-export function CompanionVoice({ companionId, connected, onAsk, subject = "companion" }: {
+export function CompanionVoice({ companionId, connected, onAsk, subject = "companion", toggleAsked = false, onToggleDone, remembers = false }: {
   /** the chat the voice talks into: a companion's id, or a session bot's */
   companionId: string | null;
   connected: boolean;
   /** whose chat it is: the labels name it */
   subject?: "companion" | "bot";
+  /** the talk shortcut was pressed: the conversation starts or ends once the chat and the voice are ready, then onToggleDone */
+  toggleAsked?: boolean;
+  onToggleDone?: () => void;
+  /** a live conversation that ends is noted as a lesson (the companion's tutor memory) */
+  remembers?: boolean;
   /** sends what was said as the owner's spoken message, with what they heard of an answer they cut short; false when it could not be sent */
   onAsk: (text: string, heard: string | null) => Promise<boolean>;
 }) {
@@ -74,9 +80,12 @@ export function CompanionVoice({ companionId, connected, onAsk, subject = "compa
   const [liveOn, setLiveOn] = useState(false);
   const liveStop = useRef<(() => void) | null>(null);
   const liveWho = useRef<"user" | "model" | null>(null);
+  /** what was said in the live conversation, for the lesson note written when it ends */
+  const liveSaid = useRef<string[]>([]);
+  const [statusKnown, setStatusKnown] = useState(false);
   useEffect(() => () => liveStop.current?.(), [companionId]);
   useEffect(() => {
-    const load = (): void => { void fetchVoiceStatus().then((status) => { serverVoice.current = status.speech === true; setLiveReady(status.live === true); }, () => { serverVoice.current = false; setLiveReady(false); }); };
+    const load = (): void => { void fetchVoiceStatus().then((status) => { serverVoice.current = status.speech === true; setLiveReady(status.live === true); setStatusKnown(true); }, () => { setStatusKnown(true); serverVoice.current = false; setLiveReady(false); }); };
     load();
     window.addEventListener(VOICE_CONFIG_EVENT, load);
     return () => window.removeEventListener(VOICE_CONFIG_EVENT, load);
@@ -184,12 +193,23 @@ export function CompanionVoice({ companionId, connected, onAsk, subject = "compa
     setHelp(null);
     hush();
     setLiveOn(true);
+    liveSaid.current = [];
     liveStop.current = startLive(() => startVoiceLive(id), {
-      onText: (who, delta) => { const same = who === liveWho.current; liveWho.current = who; setPartial((shown) => (same ? shown + delta : delta).slice(-120)); },
+      onText: (who, delta) => {
+        const said = liveSaid.current;
+        if (who === liveWho.current && said.length > 0) said[said.length - 1] += delta; else said.push(`${who === "user" ? "owner" : "tutor"}: ${delta}`);
+        const same = who === liveWho.current; liveWho.current = who; setPartial((shown) => (same ? shown + delta : delta).slice(-120)); },
       ask: askClaude,
       onEnd: (error) => {
         liveStop.current = null;
         liveWho.current = null;
+        const said = liveSaid.current.join("\n");
+        liveSaid.current = [];
+        // the server asks the companion's Claude for a note of the lesson and keeps it; a failure there loses only the note
+        if (remembers && said.length >= 80) {
+          void fetch(`/api/bots/${encodeURIComponent(id)}/lessons`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ transcript: said }) })
+            .then(() => window.dispatchEvent(new Event(LESSONS_EVENT)), () => {});
+        }
         setLiveOn(false);
         setPartial("");
         if (error === "permission") setHelp("ask"); else if (error !== undefined) setNote(t("The live conversation ended: {why}", { why: error }));
@@ -229,6 +249,13 @@ export function CompanionVoice({ companionId, connected, onAsk, subject = "compa
       if (name === "NotFoundError" || name === "OverconstrainedError") { setHelp(null); setNote(t("No microphone found")); } else setHelp("blocked");
     }
   };
+  // the talk shortcut: acted on once the chat and the voice status are known (the window may have just opened)
+  useEffect(() => {
+    if (!toggleAsked || companionId === null || !connected || !statusKnown) return;
+    onToggleDone?.();
+    if (liveReady || liveStop.current) toggleLive(); else press();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers read the latest state themselves
+  }, [toggleAsked, companionId, connected, statusKnown, liveReady]);
   const toggleSpeak = (): void => {
     const next = !speak;
     setSpeak(next);

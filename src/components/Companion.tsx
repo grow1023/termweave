@@ -17,6 +17,7 @@ import { BotModelPicker } from "../orca/chat/bot/BotModelPicker.tsx";
 import { SessionChat } from "../orca/chat/session/SessionChat.tsx";
 import { OrcaRoot } from "../orca/OrcaRoot.tsx";
 import { CompanionVoice } from "./CompanionVoice.tsx";
+import { CompanionLessons } from "./CompanionLessons.tsx";
 import "./Companion.css";
 
 const POSITION_KEY = "termweave:companion-position";
@@ -218,6 +219,13 @@ export function Companion({ paneId, connected, focusTerminal }: {
     window.addEventListener("termweave:companion-toggle", toggle);
     return () => window.removeEventListener("termweave:companion-toggle", toggle);
   }, [toggle]);
+  // the talk shortcut: the window opens if it is closed, and each press starts or ends the spoken conversation
+  const [talkAsked, setTalkAsked] = useState(false);
+  useEffect(() => {
+    const talk = (): void => { setOpen(true); setTalkAsked(true); };
+    window.addEventListener("termweave:companion-talk", talk);
+    return () => window.removeEventListener("termweave:companion-talk", talk);
+  }, []);
 
   // opened: the message box takes the keyboard; a press outside the window folds it
   useEffect(() => {
@@ -359,7 +367,8 @@ export function Companion({ paneId, connected, focusTerminal }: {
             <button type="button" role="switch" aria-checked={wanted} data-companion-notices-switch="" onClick={toggleNotices}>{t("Point things out")}</button>
             {wanted && <button type="button" role="switch" aria-checked={auto} data-companion-auto-switch="" title={t("Starts a pre-mortem or a post-mortem by itself, at most once in five minutes. It uses your Claude plan.")} onClick={toggleAuto}>{t("Look into it by itself")}</button>}
           </div>
-          <CompanionVoice companionId={view?.id ?? null} connected={connected} onAsk={sendSpoken} />
+          <CompanionVoice companionId={view?.id ?? null} connected={connected} onAsk={sendSpoken} toggleAsked={talkAsked} onToggleDone={() => setTalkAsked(false)} remembers />
+          <CompanionLessons companionId={view?.id ?? null} />
           {notices.length > 0 && (
             <ul className="companion-notices" aria-label={t("Things to look at")}>
               {notices.slice(0, NOTICES_SHOWN).map((notice) => {

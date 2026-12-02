@@ -251,7 +251,9 @@ describe("the herdr update endpoint", () => {
     expect((await busy.json() as { error: { code: string } }).error.code).toBe("herdr_update_busy");
     await finished(updater);
     expect((await handleHerdrUpdateRequest(new Request("http://127.0.0.1:7317/api/herdr/update", { method: "DELETE" }), updater)).status).toBe(405);
-  });
+    // longer than finished()'s own 10 s wait: the stand-in sleeps 1 s and each status check starts a shell, and on
+    // a busy PC the 5 s default cut the test off before that wait could say what happened (8.1 s, 2026-12-02)
+  }, 15_000);
 });
 
 describe("herdr's own words", () => {
