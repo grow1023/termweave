@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repoType": "app",
   "mode": "update",
-  "baselineCommit": "d5993748c0113455d26ee5ed7aa0892c4e05677d",
-  "reviewedHead": "fbb20acd191ec9a0734224a0aefc88dc7d1fb739",
+  "baselineCommit": "fbb20acd191ec9a0734224a0aefc88dc7d1fb739",
+  "reviewedHead": "a776a9bba678d275e53063500b2783d3fd6df93f",
   "references": [
     {
       "repo": "tsl0922/ttyd",
@@ -75,9 +75,30 @@
     "gaps": []
   },
   "diffReview": {
-    "since": "d5993748c0113455d26ee5ed7aa0892c4e05677d",
-    "files": [],
-    "summary": "Automated review for v0.3.89 by tools/public-release/auto_release.sh. 0 file(s) changed since d5993748c011. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- fix(chat): an attached file reads as a picture or a named chip, a drop anywhere on the chat attaches, and the companion takes attachments\n- fix(voice): an answer to a call the voice cancelled is spoken, not dropped\n- feat(bots): a spoken conversation in a session bot's chat"
+    "since": "fbb20acd191ec9a0734224a0aefc88dc7d1fb739",
+    "files": [
+      "server/companion.ts",
+      "server/herdr-update.test.ts",
+      "server/index.ts",
+      "server/lesson-memory.test.ts",
+      "server/lesson-memory.ts",
+      "server/pane-mesh-ownership.ts",
+      "server/project-brief.secrets.test.ts",
+      "server/project-brief.test.ts",
+      "server/project-brief.ts",
+      "server/voice.ts",
+      "shared/companion.ts",
+      "src/components/Companion.css",
+      "src/components/Companion.tsx",
+      "src/components/CompanionLessons.tsx",
+      "src/components/CompanionVoice.tsx",
+      "src/lib/i18n.ja.ts",
+      "src/lib/i18n.ko.ts",
+      "src/lib/i18n.zh.ts",
+      "src/lib/shortcuts.talk.test.ts",
+      "src/lib/shortcuts.ts"
+    ],
+    "summary": "Automated review for v0.3.89 by tools/public-release/auto_release.sh. 20 file(s) changed since fbb20acd191e. build_public.sh passed its leakscan on this export; the harness flow runs the master gate after this record. Source commits:\n- test(companion): the planted private key header is built from two strings\n- fix(ownership): a sentinel replaced during the check is looked at again, not refused\n- test(herdr-update): the update endpoint test has 15 s, longer than its own 10 s wait\n- fix(voice): the tutor's voice says no project value it was not given, examples included\n- fix(companion): Google keys and suffixed names are masked before text goes to a model\n- feat(companion): the spoken companion is a deep tutor for its project, with a brief, lesson notes and one key to talk"
   },
   "readiness": {
     "verified": [
