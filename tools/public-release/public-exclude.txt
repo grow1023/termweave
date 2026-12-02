@@ -16,5 +16,6 @@ server/android/runtime.test.ts
 # per-machine launchd file; the script itself is public
 tools/resurrect/*.plist
 tools/local-fixes
-# owner-machine operations (launchd, live deploy)
+# owner-machine operations (launchd, live deploy), and the test that runs the deploy script
 tools/operations
+scripts/deploy-release.test.ts

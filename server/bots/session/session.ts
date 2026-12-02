@@ -249,6 +249,16 @@ export class BotSessionHost {
   }
 
   /** How many children run now: the live script checks this is 0 after closeAll. */
+  /**
+   * The chats a server restart would cut: one that starts, runs a turn, waits on a card, holds a message its
+   * Claude has not taken in, or has a background sub-agent that runs on after its turn. A release waits for 0 (a restart on 2026-12-02 killed a working Claude and left a
+   * sent message with nobody to read it).
+   */
+  busyCount(): number {
+    return [...this.lives.values()].filter((live) => live.opening !== null || live.draining
+      || (live.conn !== null && (busy(live) || live.claude.size > 0 || (live.translator?.subagentCount ?? 0) > 0))).length;
+  }
+
   liveCount(): number { return [...this.lives.values()].filter((live) => live.conn !== null || live.opening !== null).length; }
 
   // ---- opening ----

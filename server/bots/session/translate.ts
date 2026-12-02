@@ -37,6 +37,7 @@ export interface Translator {
   ended(reason: "closed" | "crashed", observedAt?: number): void;
   readonly currentTurnId: string | null;
   readonly liveState: LiveState;
+  readonly subagentCount: number;
   readonly facts: SessionFacts;
 }
 
@@ -78,6 +79,8 @@ class FrameTranslator implements Translator {
 
   get currentTurnId(): string | null { return this.turn?.turnId ?? null; }
   get liveState(): LiveState { return this.live; }
+  /** sub-agents that run now; a background one runs on after its turn ended */
+  get subagentCount(): number { return this.subagents.size; }
   get facts(): SessionFacts { return { ...this.sessionFacts }; }
 
   frame(frame: Record<string, unknown>, observedAt: number): void {

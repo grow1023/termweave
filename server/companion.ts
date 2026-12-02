@@ -241,6 +241,7 @@ export class Companions {
   editQueued(id: string, messageId: string, text: string) { this.mustCompanion(id); return this.host.editQueued(id, messageId, text); }
   answer(id: string, itemId: string, answer: PromptAnswer) { this.mustCompanion(id); return this.host.answer(id, itemId, answer, "owner"); }
   closeAll(): Promise<void> { return this.host.closeAll(); }
+  busyCount(): number { return this.host.busyCount(); }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

@@ -1311,6 +1311,8 @@ export function createServer(
         if (swarmResponse) return swarmResponse;
       }
       if (pathname === "/api/bots" || pathname.startsWith("/api/bots/")) { bunServer.timeout(request, 120); return handleBotsRequest(request, pathname, bots, botStore, readOnly, botSessions); }
+      // how many bot and companion chats a restart would cut: tools/operations/deploy-release.sh waits for 0
+      if (pathname === "/api/sessions/busy") return jsonResponse({ busy: botSessions.busyCount() + companions.busyCount() });
       if (pathname === "/api/usage") return handleUsageRequest(request, url, usage);
       if (pathname === "/api/host-status") return handleHostStatusRequest(request, hostStatus);
       // a long clip can keep the provider silent past Bun's 10 s idle limit before the first line

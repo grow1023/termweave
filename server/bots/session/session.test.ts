@@ -715,3 +715,41 @@ test("a sent message whose process ended before the chat showed it: Send now and
   expect(orphans()).toEqual([]);
   expect(conn.interrupts).toBe(0);
 });
+
+test("busyCount: a chat counts while its turn runs or a card waits, and not when it is idle or closed", async () => {
+  addBot("b1");
+  expect(host.busyCount()).toBe(0);
+  const a = await host.tell("b1", "A", owner);
+  // sent, and Claude has not started the turn yet
+  expect(host.busyCount()).toBe(1);
+  feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
+  expect(host.busyCount()).toBe(1);
+  feed(conns[0]!, turnEnd(a.clientMessageId, "A", "m1"));
+  await settle();
+  // open and idle: a restart cuts nothing
+  expect(host.status("b1")).toBe("done");
+  expect(host.busyCount()).toBe(0);
+  await host.closeAll();
+  expect(host.busyCount()).toBe(0);
+});
+
+test("busyCount: a chat that waits on an approval card counts (a restart would cancel the card)", async () => {
+  await promptFor("Bash", { command: "ls" });
+  expect(host.status("b1")).toBe("blocked");
+  expect(host.busyCount()).toBe(1);
+});
+
+test("busyCount: a background sub-agent that runs on after its turn keeps the chat counted until it ends", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  const conn = conns[0]!;
+  const task = (subtype: string, status?: string) => ({ type: "system", subtype, session_id: f.SESSION, task_id: "task-a", tool_use_id: "call-a", ...(status ? { status } : {}) });
+  feed(conn, turnStart(a.clientMessageId, "A", "m1"));
+  feed(conn, [f.assistant("m9", "a9", [f.toolUseBlock("call-a", "Agent", { description: "Count files" })]), task("task_started"), f.toolResult("call-a", "Async agent launched successfully.")]);
+  feed(conn, turnEnd(a.clientMessageId, "A", "m1"));
+  await settle();
+  expect(host.status("b1")).toBe("done");
+  expect(host.busyCount()).toBe(1);
+  feed(conn, [task("task_notification", "completed")]);
+  expect(host.busyCount()).toBe(0);
+});
