@@ -43,9 +43,12 @@ function storedSpeak(): boolean {
 
 type MicHelp = null | "ask" | "blocked" | "allowed";
 
-export function CompanionVoice({ companionId, connected, onAsk }: {
+export function CompanionVoice({ companionId, connected, onAsk, subject = "companion" }: {
+  /** the chat the voice talks into: a companion's id, or a session bot's */
   companionId: string | null;
   connected: boolean;
+  /** whose chat it is: the labels name it */
+  subject?: "companion" | "bot";
   /** sends what was said as the owner's spoken message, with what they heard of an answer they cut short; false when it could not be sent */
   onAsk: (text: string, heard: string | null) => Promise<boolean>;
 }) {
@@ -146,13 +149,13 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
     void (async () => {
       const rows = await chatRows(id).catch(() => [] as ChatRow[]);
       // a card still waits: this question only queues behind it, and silence would read as a broken companion
-      if (cardWaits(rows)) setNote(t("A card above waits for Allow or Deny. The companion answers after that."));
+      if (cardWaits(rows)) setNote(subject === "bot" ? t("A card above waits for Allow or Deny. The bot answers after that.") : t("A card above waits for Allow or Deny. The companion answers after that."));
       const before = latest.current.speak ? lastAnswer(rows)?.itemId : undefined;
       const heard = cutShort.current;
       cutShort.current = null;
       if (await latest.current.onAsk(text, heard === "" ? null : heard) && latest.current.speak) void readAnswer(id, before);
     })();
-  }, [readAnswer, t]);
+  }, [readAnswer, subject, t]);
 
   /** The live voice hands a question to the companion: it goes as a spoken message, and the answer is the tool's result. */
   const askClaude = useCallback(async (question: string, signal: AbortSignal): Promise<string> => {
@@ -234,10 +237,12 @@ export function CompanionVoice({ companionId, connected, onAsk }: {
   };
   const onMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) && navigator.maxTouchPoints === 0;
   const pointerUpAt = useRef(-Infinity);
-  const talkLabel = liveOn ? t("End the conversation") : liveReady ? t("Talk with the companion (tap to start, tap to end)")
-    : recording ? t("Stop and send") : t("Talk to the companion (hold, or tap to start and stop)");
+  const talkLabel = liveOn ? t("End the conversation")
+    : liveReady ? (subject === "bot" ? t("Talk with the bot (tap to start, tap to end)") : t("Talk with the companion (tap to start, tap to end)"))
+      : recording ? t("Stop and send")
+        : subject === "bot" ? t("Talk to the bot (hold, or tap to start and stop)") : t("Talk to the companion (hold, or tap to start and stop)");
   return (
-    <div className="companion-voice" data-companion-voice={voice.state}>
+    <div className="companion-voice" data-companion-voice={voice.state} data-voice-subject={subject}>
       <div className="companion-voice-row">
         <button type="button" className="companion-talk" data-companion-talk="" aria-pressed={recording || liveOn} aria-label={talkLabel} title={talkLabel}
           disabled={companionId === null || !connected || voice.state === "transcribing"}

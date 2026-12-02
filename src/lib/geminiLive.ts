@@ -76,6 +76,37 @@ interface ServerMessage {
   toolCallCancellation?: { ids?: string[] };
 }
 
+type ToolMessage = Pick<ServerMessage, "toolCall" | "toolCallCancellation">;
+
+/**
+ * The voice's tool calls. An answer goes back as the call's response. A call the voice cancelled takes no
+ * response, and its answer still comes (Claude was asked): it goes as a new turn of text that names the
+ * question, so the voice says what Claude said. Seen with the real API 2026-12-02: the voice ended the owner's
+ * sentence early, called, cancelled 28 ms later, the answer was dropped here, and the voice made one up.
+ */
+export function liveTools(send: (message: object) => void, ask: LiveHandlers["ask"], signal: AbortSignal): (message: ToolMessage) => void {
+  const cancelled = new Set<string>();
+  const turn = (text: string): void => send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
+  return (message) => {
+    for (const id of message.toolCallCancellation?.ids ?? []) cancelled.add(id);
+    for (const call of message.toolCall?.functionCalls ?? []) {
+      const question = typeof call.args?.question === "string" ? call.args.question : "";
+      const wasCancelled = (): boolean => call.id !== undefined && cancelled.has(call.id);
+      const respond = (result: string): void => send({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: { result, scheduling: "WHEN_IDLE" } }] } });
+      if (call.name !== "ask_claude") { if (!wasCancelled()) respond("There is no such tool."); continue; }
+      void ask(question, signal).then((result) => {
+        if (signal.aborted) return;
+        if (!wasCancelled()) { respond(result); return; }
+        turn(`[TermWeave, not the owner speaking] Claude has now answered the earlier question "${question}". Claude's answer: ${result}\nTell the owner this answer in short spoken sentences. Add no fact that is not in it.`);
+      }, () => {
+        if (signal.aborted) return;
+        if (!wasCancelled()) { respond("Claude could not be asked."); return; }
+        turn(`[TermWeave, not the owner speaking] Claude could not be asked the earlier question "${question}". No answer exists. Tell the owner so and do not guess one.`);
+      });
+    }
+  };
+}
+
 /**
  * Starts a live conversation; call it from the tap, so the browser lets the audio play. Returns the
  * function that ends it. `open` asks the server for the one-use connection.
@@ -91,7 +122,6 @@ export function startLive(open: () => Promise<VoiceLiveSession>, handlers: LiveH
   let ended = false;
   let playAt = 0;
   const playing = new Set<AudioBufferSourceNode>();
-  const cancelled = new Set<string>();
 
   const end = (error?: string): void => {
     if (ended) return;
@@ -131,6 +161,7 @@ export function startLive(open: () => Promise<VoiceLiveSession>, handlers: LiveH
     node.port.onmessage = (event: MessageEvent<Float32Array>) => send({ realtimeInput: { audio: { data: pcm16Base64(event.data), mimeType: "audio/pcm;rate=16000" } } });
     mic.createMediaStreamSource(stream).connect(node);
   };
+  const tools = liveTools(send, handlers.ask, abort.signal);
   const handle = async (message: ServerMessage): Promise<void> => {
     if (message.setupComplete !== undefined) await listen();
     const content = message.serverContent;
@@ -138,15 +169,7 @@ export function startLive(open: () => Promise<VoiceLiveSession>, handlers: LiveH
     for (const part of content?.modelTurn?.parts ?? []) if (part.inlineData?.data) play(part.inlineData.data);
     if (content?.inputTranscription?.text) handlers.onText("user", content.inputTranscription.text);
     if (content?.outputTranscription?.text) handlers.onText("model", content.outputTranscription.text);
-    for (const id of message.toolCallCancellation?.ids ?? []) cancelled.add(id);
-    for (const call of message.toolCall?.functionCalls ?? []) {
-      const answer = (result: string): void => {
-        if (call.id !== undefined && cancelled.has(call.id)) return;
-        send({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: { result, scheduling: "WHEN_IDLE" } }] } });
-      };
-      if (call.name !== "ask_claude") { answer("There is no such tool."); continue; }
-      void handlers.ask(typeof call.args?.question === "string" ? call.args.question : "", abort.signal).then(answer, () => answer("Claude could not be asked."));
-    }
+    tools(message);
   };
 
   void (async () => {

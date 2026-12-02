@@ -1316,7 +1316,12 @@ export function createServer(
       if (pathname === "/api/usage") return handleUsageRequest(request, url, usage);
       if (pathname === "/api/host-status") return handleHostStatusRequest(request, hostStatus);
       // a long clip can keep the provider silent past Bun's 10 s idle limit before the first line
-      if (pathname === "/api/voice/live") return handleVoiceLive(request, voice, (id) => companions.context(id));
+      // a companion's voice knows its terminals; a session bot's voice only passes the owner's words to the bot
+      if (pathname === "/api/voice/live") return handleVoiceLive(request, voice, async (id) => {
+        const bot = botStore.bot(id);
+        if (bot?.runtime !== "session") return companions.context(id);
+        return { bot: `The bot's name: ${bot.name}.${bot.purpose ? ` What it is for, in the owner's words: ${bot.purpose.slice(0, 500)}` : ""}` };
+      });
       if (pathname === "/api/voice" || pathname.startsWith("/api/voice/")) { bunServer.timeout(request, 120); return handleVoiceRequest(request, pathname, voice); }
 
       if (pathname === "/api/push" || pathname.startsWith("/api/push/")) {

@@ -439,6 +439,9 @@ function voiceError(error: unknown): Response {
   return errorResponse(error);
 }
 
+/** The voice made up an answer when its own call was cancelled and no response came (seen 2026-12-02). */
+const LIVE_NO_GUESS = "A cancelled ask_claude call has no answer yet: say that you are still checking, and never answer a question about the project, its files, its terminals or the work from your own knowledge. A later message that begins with [TermWeave, not the owner speaking] carries Claude's answer to an earlier question: say that answer, and add nothing to it.";
+
 /**
  * What the live voice is told. It only talks: it has one tool, which hands a question to the companion
  * (Claude), and every action still goes through Claude and its approval card.
@@ -448,19 +451,39 @@ const LIVE_PROMPT = [
   "Below is what the owner's terminals showed when this conversation started. Use it to answer at once when it is enough. You cannot read files, look at newer terminal output, or do anything in a terminal. When a question needs any of that, or when you are not sure, say in a few words that you will check, and call ask_claude with one complete question that stands on its own. When its answer arrives, tell the owner what it says in your own short spoken words, and do not add facts to it.",
   "Never say that something was run, changed or approved. A spoken 'approve' or 'yes' approves nothing: when ask_claude reports a waiting card, tell the owner to press Allow or Deny on the card on screen.",
   "Speech recognition mishears names of files, commands and terms: prefer the spelling that appears in the terminal text.",
+  LIVE_NO_GUESS,
 ].join("\n\n");
 
-/** POST /api/voice/live { companion_id }: a token for one live conversation and its instruction, with the companion's context in it. */
-export async function handleVoiceLive(request: Request, service: VoiceService, context: (companionId: string) => Promise<string>): Promise<Response> {
+/**
+ * What the live voice of a session bot's chat is told. The same single tool: what the owner says goes to the bot
+ * as their message, and the bot does the work with its own tools, in its own permission mode, behind its own cards.
+ */
+const LIVE_BOT_PROMPT = [
+  "You are the voice of one of the owner's bots in TermWeave. The bot is a Claude agent that works for the owner; you are how the owner talks with it aloud. You talk with the owner in real time. Speak the owner's language (Korean unless they speak another), in a calm and friendly tone, one or two short sentences at a time.",
+  "You cannot read files, run anything, or see what the bot did. You have one tool, ask_claude: it gives the owner's words to the bot as their message and returns the bot's answer. Use it for every request to do, check, find or change something, and for every question about the bot's work. Pass the request in the owner's own words, complete, with the names they said. Answer small talk and questions about what you just said by yourself. While the bot works, say briefly that it is working. Then tell the owner the bot's answer in short spoken sentences: the result first, no lists, no code read aloud.",
+  "Never say that something was run, changed or approved unless the bot's answer says so. A spoken 'approve' or 'yes' approves nothing: when ask_claude reports a waiting card, tell the owner to press Allow or Deny on the card on screen.",
+  "Speech recognition mishears names of files, commands and terms: when a name is unclear, ask the owner to say or spell it again before you pass it on.",
+  LIVE_NO_GUESS,
+].join("\n\n");
+
+/** Whose voice a live conversation is: a companion's terminals (a string), or a session bot's own line about itself. */
+export type VoiceLiveSubject = string | { bot: string };
+
+/**
+ * POST /api/voice/live { companion_id }: a token for one live conversation and its instruction. The id is a
+ * companion's (its terminals go into the instruction) or a session bot's (the bot voice's instruction).
+ */
+export async function handleVoiceLive(request: Request, service: VoiceService, context: (companionId: string) => Promise<VoiceLiveSubject>): Promise<Response> {
   if (request.method !== "POST") return jsonResponse({ error: { code: "method_not_allowed", message: "Use POST /api/voice/live" } }, 405, { allow: "POST" });
   try {
     let body: unknown;
     try { body = await request.json(); } catch { throw invalid("Send a JSON object"); }
     const id = text(record(body)["companion_id"]);
     if (!id || id.length > 40) throw invalid("companion_id is required");
-    let terminals: string;
-    try { terminals = await context(id); } catch { throw invalid("no such companion"); }
-    const session: VoiceLiveSession = { ...await service.live(request.signal), instruction: `${LIVE_PROMPT}\n\n${terminals}` };
+    let subject: VoiceLiveSubject;
+    try { subject = await context(id); } catch { throw invalid("no such companion"); }
+    const instruction = typeof subject === "string" ? `${LIVE_PROMPT}\n\n${subject}` : `${LIVE_BOT_PROMPT}\n\n${subject.bot}`;
+    const session: VoiceLiveSession = { ...await service.live(request.signal), instruction };
     return jsonResponse(session, 200, { "cache-control": "no-store" });
   } catch (error) {
     return voiceError(error);

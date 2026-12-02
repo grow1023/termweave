@@ -20,6 +20,7 @@ import { BotStore } from "./bots/store.ts";
 import { ACTION_SERVER, CompanionActions } from "./companion-actions.ts";
 import { CompanionWatch } from "./companion-watch.ts";
 import { jsonResponse } from "./http.ts";
+import { PasteImageError, saveUploadedFile } from "./paste.ts";
 
 /** What the companion needs from the app: all of it reads. */
 export interface CompanionPane { pane_id: string; label?: string | null; cwd?: string | null; agent?: string | null; number?: number | null; status?: string | null }
@@ -240,6 +241,11 @@ export class Companions {
   sendNow(id: string, messageId: string) { this.mustCompanion(id); return this.host.sendNow(id, messageId); }
   editQueued(id: string, messageId: string, text: string) { this.mustCompanion(id); return this.host.editQueued(id, messageId, text); }
   answer(id: string, itemId: string, answer: PromptAnswer) { this.mustCompanion(id); return this.host.answer(id, itemId, answer, "owner"); }
+  /**
+   * Where the owner's attached files go: `.termweave` in the companion's own folder, the cwd its Claude runs in,
+   * so Read opens them with no card. Nothing is added to what the companion may do: it still only reads.
+   */
+  uploadDir(id: string): string { return join(this.mustCompanion(id).home, ".termweave"); }
   closeAll(): Promise<void> { return this.host.closeAll(); }
   busyCount(): number { return this.host.busyCount(); }
 }
@@ -269,7 +275,7 @@ async function answered(run: () => unknown): Promise<Response> {
  */
 export async function handleCompanionRequest(request: Request, url: URL, companions: Companions, readOnly: boolean): Promise<Response | null> {
   const { pathname } = url;
-  const chat = /^\/api\/bots\/(companion-[0-9a-f]{8})(?:\/(chat|message|stop|models|prompts\/[^/]+|queue\/[^/]+(?:\/send)?))?$/.exec(pathname);
+  const chat = /^\/api\/bots\/(companion-[0-9a-f]{8})(?:\/(chat|message|image|stop|models|prompts\/[^/]+|queue\/[^/]+(?:\/send)?))?$/.exec(pathname);
   if (pathname !== "/api/companion/view" && pathname !== "/api/companion/notices" && !chat) return null;
   if (readOnly) return refuse(403, "read_only", "this device can only watch");
   if (pathname === "/api/companion/view") {
@@ -313,6 +319,22 @@ export async function handleCompanionRequest(request: Request, url: URL, compani
   if (section === "stop") return answered(() => companions.stop(id));
   const input = await body(request);
   if (input === null) return refuse(400, "invalid_body", "the body is a JSON object");
+  if (section === "image") {
+    // the limits of a bot's upload (server/bots/api.ts): 8 MB, pictures by type, any other file by its name
+    for (const field of ["content_type", "data_base64", "name"]) {
+      if (input[field] !== undefined && typeof input[field] !== "string") return refuse(400, "invalid_image", "content_type, data_base64 and name must be strings");
+    }
+    let directory: string;
+    try { directory = companions.uploadDir(id); } catch (error) { return answered(() => { throw error; }); }
+    try {
+      const path = await saveUploadedFile({ contentType: (input.content_type as string | undefined) ?? "", dataBase64: (input.data_base64 as string | undefined) ?? "", name: input.name as string | undefined }, () => directory);
+      return jsonResponse({ ok: true, path });
+    } catch (error) {
+      if (error instanceof PasteImageError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+      console.error(`companion: upload ${error instanceof Error ? error.name : "error"}`);
+      return refuse(500, "companion_failed", "the companion could not do that");
+    }
+  }
   if (section === "message") {
     const text = typeof input.text === "string" ? input.text.trim() : "";
     if (text === "") return refuse(400, "missing_text", "text is required");

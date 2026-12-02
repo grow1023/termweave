@@ -4,7 +4,9 @@
 // keeps what the journal knows: stable ids, the state of each tool call, and how each turn ended.
 import { stripCompanionContext } from "../../../../shared/companion.ts";
 import type { JournalApproval, JournalQuestion, JournalRow, JournalToolCall, JournalTurn } from "../../../../shared/bots/chat.ts";
+import { fileUrl } from "../../../lib/api.ts";
 import type { Translate } from "../../../lib/i18n.ts";
+import { mediaTypeOf, splitAttachments } from "./attachments.ts";
 import { mcpIdentity, parseToolInput } from "../adapter/turns-to-messages.ts";
 import type { NativeChatBlock, NativeChatMessage, NativeChatRole, NativeChatSubagentState, NativeChatTextPresentation } from "../shared/index.ts";
 import { nativeChatToolCategory } from "../tools/lib/tool-icon.ts";
@@ -33,6 +35,16 @@ const turnKeyOf = (row: JournalRow): string => row.turnId ?? `row:${row.itemId}`
 
 function textDraft(row: JournalRow, role: NativeChatRole, text: string, presentation?: NativeChatTextPresentation): Draft {
   return { id: row.itemId, role, blocks: [{ type: "text", text, ...(presentation ? { presentation } : {}) }], timestamp: row.observedAt, turnKey: turnKeyOf(row) };
+}
+
+/** The owner's message: its attached pictures as thumbnails and any other attached file as a chip with its name, then the words. */
+function ownerDraft(row: JournalRow, text: string): Draft {
+  const split = splitAttachments(text);
+  // one block type for both: ChatImages draws a media type that is no picture as a file chip
+  const images: NativeChatBlock[] = split.attachments
+    .map((file) => ({ type: "image-ref", url: fileUrl(file.path, null), mediaType: mediaTypeOf(file.name), alt: file.name }));
+  const words: NativeChatBlock[] = split.text === "" ? [] : [{ type: "text", text: split.text }];
+  return { id: row.itemId, role: "user", blocks: [...images, ...words], timestamp: row.observedAt, turnKey: turnKeyOf(row) };
 }
 
 function mailDraft(row: JournalRow, label: string | null, text: string): Draft {
@@ -176,7 +188,7 @@ function addRow(drafts: Draft[], row: JournalRow, t: Translate, children: Readon
         // labelled with the mail's own label, its text kept apart
         if (body.from?.kind === "termweave") return [...drafts, mailDraft(row, body.from.label, body.text)];
         // a companion's message carries a context block the server wrote: the owner sees their own words
-        return [...drafts, textDraft(row, "user", stripCompanionContext(body.text))];
+        return [...drafts, ownerDraft(row, stripCompanionContext(body.text))];
       }
       if (body.role === "reasoning") return [...drafts, textDraft(row, "reasoning", body.text)];
       return appendAssistant(drafts, row, "text", [{ type: "text", text: body.text }]);

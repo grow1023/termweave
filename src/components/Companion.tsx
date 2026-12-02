@@ -378,7 +378,7 @@ export function Companion({ paneId, connected, focusTerminal }: {
           <div className="companion-chat">
             {view && (
               <OrcaRoot className="companion-chat-root">
-                <SessionChat key={view.id} botId={view.id} readOnly={false} connected={connected}
+                <SessionChat key={view.id} botId={view.id} readOnly={false} connected={connected} attachFiles
                   emptyText={t("Ask what this terminal is doing, or anything about this project.")}
                   // in the composer, as in a bot's chat: the companion's own model and reasoning effort, and what the session runs on now
                   modelControl={(running) => (

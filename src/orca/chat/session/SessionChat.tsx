@@ -1,7 +1,7 @@
 // From stablyai/orca (MIT, Copyright (c) 2026 Lovecast Inc.), src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
 // and NativeChatDock.tsx (the column: transcript, dock, prompt card, queue, composer), as src/orca/chat/OrcaChat.tsx
 // composes it; adapted for TermWeave. The chat of a bot that runs as a session (no terminal), drawn from its journal.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
 
 import type { BotChatStatus } from "../../../../shared/bots/chat.ts";
 import type { AgentStatus, SlashCommand } from "../../../../shared/protocol.ts";
@@ -21,6 +21,8 @@ import { ChatTranscript } from "../transcript/index.ts";
 import type { ChatHold } from "./rows-to-messages.ts";
 import { SessionPromptSlot } from "./SessionPromptSlot.tsx";
 import { SessionQueue } from "./SessionQueue.tsx";
+import { CompanionVoice } from "../../../components/CompanionVoice.tsx";
+import "../../../components/Companion.css";
 import { useSessionFeed } from "./use-session-feed.ts";
 
 const SLOTS: ChatSlots = { Markdown: ChatMarkdown, Images: ChatImages, ToolRun };
@@ -40,6 +42,8 @@ export interface SessionChatProps {
   modelControl?: ModelControl;
   /** images and files go to the bot (POST /api/bots/<id>/image, into its home); false: the chat has no upload route (the companion) */
   attachFiles?: boolean;
+  /** the Talk control above the composer: what the owner says goes as their message, and the answer is spoken (a bot's chat; the companion has its own) */
+  voice?: boolean;
 }
 
 /**
@@ -122,7 +126,7 @@ function useBotCommands(botId: string, isBot: boolean, status: BotChatStatus | n
 }
 
 /** Fills its parent (`absolute inset-0` inside a positioned box, as OrcaChat does). */
-export function SessionChat({ botId, readOnly, connected, emptyText, className, modelControl, attachFiles = false }: SessionChatProps) {
+export function SessionChat({ botId, readOnly, connected, emptyText, className, modelControl, attachFiles = false, voice = false }: SessionChatProps) {
   const t = useT();
   const { settings } = useSettings();
   const scroll = useChatScrollBinding();
@@ -145,6 +149,19 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
     if (!attachFiles) throw new Error(t("Images cannot be sent to this bot yet."));
     try { return await botsApi.uploadImage(botId, file); } catch (error) { throw new Error(botErrorText(error, t)); }
   }, [attachFiles, botId, t]);
+  // A file dropped anywhere on the chat is attached. The composer's own box took drops already; one that
+  // missed it (the transcript is most of the screen) made the browser leave the page for the file.
+  // ponytail: the drop is handed to the composer's file input, its one way in; a prop on Composer if a second caller needs it
+  const carriesFiles = (event: DragEvent<HTMLDivElement>): boolean => Array.from(event.dataTransfer.types).includes("Files");
+  const onDragOver = (event: DragEvent<HTMLDivElement>): void => { if (carriesFiles(event)) event.preventDefault(); };
+  const onDrop = (event: DragEvent<HTMLDivElement>): void => {
+    if (!carriesFiles(event) || event.defaultPrevented) return;
+    event.preventDefault();
+    const input = event.currentTarget.querySelector<HTMLInputElement>('.session-chat-composer input[type="file"]');
+    if (input === null || event.dataTransfer.files.length === 0) return;
+    input.files = event.dataTransfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
   const name = bot.context?.bot.name ?? "";
   const commands = useBotCommands(botId, bot.context !== null, session.status);
   // the owner's own message is at the end: sending goes there, as the pane chat does on a send
@@ -155,10 +172,12 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
     if (node !== null) node.scrollTop = node.scrollHeight;
     return send(text);
   }, [scroll, send]);
+  // what the owner said goes the way a typed message does: the bot's own permission mode and cards apply
+  const onAsk = useCallback(async (text: string): Promise<boolean> => (await onSend(text)) === true, [onSend]);
   return (
     <ChatRoot historyId={session.feed.historyId} className={className ?? "absolute inset-0 z-[1]"}>
       <ChatSlotsContext.Provider value={SLOTS}>
-        <div data-orca-chat="" data-session-chat={botId} className="flex min-h-0 flex-1 flex-col">
+        <div data-orca-chat="" data-session-chat={botId} className="flex min-h-0 flex-1 flex-col" onDragOver={onDragOver} onDrop={onDrop}>
           {shown.status === "empty"
             ? <SessionEmpty name={name} bot={bot.context?.bot ?? null} text={emptyText} />
             : <ChatTranscript feed={shown} turn={turn} agentName="claude" timedRows={bot.timedRows} renderTimedRow={bot.renderTimedRow}
@@ -167,6 +186,13 @@ export function SessionChat({ botId, readOnly, connected, emptyText, className, 
           {bot.dock}
           <SessionPromptSlot prompts={session.prompts} readOnly={readOnly} answer={session.answer} />
           <SessionQueue entries={session.queue} cardWaits={session.prompts.length > 0} tools={readOnly ? null : { sendNow: session.sendNow, edit: session.editQueued }} />
+          {readOnly || !voice ? null : (
+            <div data-session-voice="" className="shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
+              <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+                <CompanionVoice companionId={botId} connected={connected} onAsk={onAsk} subject="bot" />
+              </div>
+            </div>
+          )}
           {readOnly ? null : (
             <div className="session-chat-composer contents">
               {/* drafts are kept per bot: the composer keys them by this id */}
