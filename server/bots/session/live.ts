@@ -35,6 +35,8 @@ export interface Live {
   rewrites: Map<string, string>;
   /** an edit that waits to hear which way its message went, by the message's id */
   verdicts: Map<string, (state: unknown) => void>;
+  /** the ids this connection was given: a pending message that is not here went to a process that is gone */
+  sent: Set<string>;
   lastUsed: number;
   idleTimer: unknown;
   status: BotChatStatus;
@@ -45,7 +47,7 @@ export interface Live {
 export function newLive(botId: string, sessionId: string, at: number): Live {
   return {
     botId, sessionId, conn: null, opening: null, translator: null, generation: 0, prompts: new Map(),
-    awaiting: false, sawRunning: false, draining: false, claude: new Map(), rewrites: new Map(), verdicts: new Map(), lastUsed: at, idleTimer: null, status: "offline", commands: null,
+    awaiting: false, sawRunning: false, draining: false, claude: new Map(), rewrites: new Map(), verdicts: new Map(), sent: new Set(), lastUsed: at, idleTimer: null, status: "offline", commands: null,
   };
 }
 

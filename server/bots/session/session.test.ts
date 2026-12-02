@@ -675,3 +675,43 @@ test("each init asks the session for its full command list, which replaces init'
   await settle();
   expect(host.commands("b1")).toEqual([{ name: "compact", description: "Compact", builtin: true, plugin: false }]);
 });
+
+test("a sent message whose process ended before the chat showed it: Send now and Edit send it again, with the chat closed or open again", async () => {
+  addBot("b1");
+  const a = await host.tell("b1", "A", owner);
+  feed(conns[0]!, turnStart(a.clientMessageId, "A", "m1"));
+  const sentNow = async (text: string): Promise<string> => {
+    const told = await host.tell("b1", text, owner);
+    await host.sendNow("b1", told.clientMessageId);
+    return told.clientMessageId;
+  };
+  const c = await sentNow("C");
+  const e = await sentNow("E");
+  const g = await sentNow("G");
+  expect(conns[0]!.sent.map((entry) => entry.text)).toEqual(["A", "C", "E", "G"]);
+  const orphans = (): string[] => host.page("b1", { direction: "tail" }).submissions.filter((sent) => sent.orphaned).map((sent) => sent.text);
+  // sent by a process that lives: not orphaned
+  expect(orphans()).toEqual([]);
+  // a server restart (seen 2026-12-02: a release restarted the server two minutes after Send now)
+  await host.closeAll();
+  host = new BotSessionHost({ journal, store, env: async () => ({ PATH: "/usr/bin" }), changed: () => {}, statusChanged: () => {}, notify: async () => {}, paneLive: async () => false, open: fakeOpen, resolveBinary: () => "/opt/claude", clock });
+  expect(host.status("b1")).toBe("offline");
+  expect(orphans()).toEqual(["C", "E", "G"]);
+  // closed chat, new words: the message waits with them
+  await host.editQueued("b1", e, "E2");
+  expect(waiting("b1")).toEqual(["E2"]);
+  // closed chat, Send now: the chat opens and the message goes
+  expect((await host.sendNow("b1", c)).state).toBe("accepted");
+  const conn = conns.at(-1)!;
+  expect(conn.sent.map((entry) => entry.text)).toEqual(["C"]);
+  // the old id is closed: a second press cannot send the words twice
+  await expect(host.sendNow("b1", c)).rejects.toMatchObject({ code: "not_queued" });
+  expect(journal.submissionByUuid(session("b1"), c)).toMatchObject({ state: "rejected" });
+  // the chat is open again and a turn runs: G is still nobody's, and Send now puts it into the turn
+  expect(orphans()).toEqual(["G"]);
+  expect((await host.sendNow("b1", g)).state).toBe("accepted");
+  expect(conn.sent.map((entry) => entry.text)).toEqual(["C", "G"]);
+  expect(conn.priorities.at(-1)).toBe("next");
+  expect(orphans()).toEqual([]);
+  expect(conn.interrupts).toBe(0);
+});

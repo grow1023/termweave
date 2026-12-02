@@ -185,6 +185,8 @@ export interface Submission {
   text: string;
   submittedAt: number;
   resolvedAt: number | null;
+  /** in a chat page only: sent, never seen in the chat, and the Claude process it went to is gone */
+  orphaned?: true;
 }
 
 /** A message held while a turn runs, sent when it ends. */

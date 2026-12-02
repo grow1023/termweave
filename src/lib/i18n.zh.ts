@@ -1723,6 +1723,7 @@ export const ZH: Record<string, string> = {
   "Request withdrawn: {tool}": "请求已撤回:{tool}",
   "Review proposed plan": "审阅提议的计划",
   "Say what you want {name} to do.": "告诉 {name} 你想让它做什么。",
+  "Not confirmed: its chat closed before the bot answered. Send now sends it again.": "无法确认机器人是否已接收:它回答前对话已关闭。点击“立即发送”可重新发送。",
   "Sent, waiting for the bot to take it in": "已发送,等待机器人接收",
   "Stopped": "已停止",
   "Stopped after failed starts. Send a message or change a setting to try again.": "多次启动失败后已停止。发送消息或更改设置即可重试。",

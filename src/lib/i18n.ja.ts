@@ -1721,6 +1721,7 @@ export const JA: Record<string, string> = {
   "Request withdrawn: {tool}": "依頼は取り下げられました: {tool}",
   "Review proposed plan": "提案された計画を確認",
   "Say what you want {name} to do.": "{name} にしてほしいことを伝えてください。",
+  "Not confirmed: its chat closed before the bot answered. Send now sends it again.": "ボットが受け取ったか確認できていません。応答の前にチャットが閉じました。「今すぐ送信」でもう一度送ります。",
   "Sent, waiting for the bot to take it in": "送信済み、ボットが受け取るのを待っています",
   "Stopped": "停止しました",
   "Stopped after failed starts. Send a message or change a setting to try again.": "起動に何度も失敗したため停止しました。メッセージを送るか設定を変えると再試行します。",

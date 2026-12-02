@@ -1719,6 +1719,7 @@ export const KO: Record<string, string> = {
   "Request withdrawn: {tool}": "요청 취소됨: {tool}",
   "Review proposed plan": "제안된 계획 검토",
   "Say what you want {name} to do.": "{name}에게 맡길 일을 말해 주세요.",
+  "Not confirmed: its chat closed before the bot answered. Send now sends it again.": "봇이 받았는지 확인되지 않았습니다. 봇이 답하기 전에 대화가 닫혔습니다. 지금 보내기를 누르면 다시 보냅니다.",
   "Sent, waiting for the bot to take it in": "보냄, 봇이 받기를 기다리는 중",
   "Stopped": "중지됨",
   "Stopped after failed starts. Send a message or change a setting to try again.": "시작에 여러 번 실패해 멈췄습니다. 메시지를 보내거나 설정을 바꾸면 다시 시도합니다.",

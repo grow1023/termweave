@@ -17,6 +17,8 @@ function stateWord(state: QueueEntryState, t: Translate, cardWaits: boolean): st
     // the turn does not end by itself while a card waits: say what the owner must do
     case "queued": return cardWaits ? t("Waits for your answer on the card above") : t("Waits for the current turn to end");
     case "delivering": return t("Sent, waiting for the bot to take it in");
+    // nothing reads it any more: say what sends it (the owner saw "waiting for the bot" for 17 hours, 2026-12-02)
+    case "orphaned": return t("Not confirmed: its chat closed before the bot answered. Send now sends it again.");
     case "undelivered": return t("Not confirmed: the bot's process ended. Send it again if it does not answer.");
   }
 }
@@ -29,7 +31,7 @@ function QueueRow({ entry, index, tools, cardWaits }: { entry: QueueEntry; index
   // a companion's message waits with the server's context block in front: the owner sees their own words
   const own = stripCompanionContext(entry.text);
   const line = own.replace(/\s+/g, " ").trim();
-  const failed = entry.state === "undelivered";
+  const failed = entry.state === "undelivered" || entry.state === "orphaned";
   // the editor and the notice stay with the row when the message leaves the queue meanwhile
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,7 +49,7 @@ function QueueRow({ entry, index, tools, cardWaits }: { entry: QueueEntry; index
     void run(() => tools.edit(entry.id, draft), () => setDraft(null));
   };
   // a sent message can still be taken back until the bot takes it in
-  const showTools = tools !== null && draft === null && (entry.state === "queued" || entry.state === "delivering");
+  const showTools = tools !== null && draft === null && (entry.state === "queued" || entry.state === "delivering" || entry.state === "orphaned");
   return (
     <li data-queued-message-id={entry.id} data-queued-message-state={entry.state} className="relative px-2.5 py-1.5">
       <div className="flex items-start gap-1">

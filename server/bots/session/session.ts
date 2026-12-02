@@ -84,24 +84,27 @@ export class BotSessionHost {
     this.sessionBot(botId);
     const live = this.liveFor(botId);
     const sent = this.ownSent(live, id);
-    if (sent !== null) {
+    if (sent !== null && live.sent.has(id)) {
       // it waits in Claude's queue behind the turn: taken back, it goes again to be read at the next step
       if (live.claude.get(id) === "queued" && live.conn !== null && await live.conn.withdraw?.(id) === true) {
         await this.resend(live, id, sent.text, "next");
       }
       return { clientMessageId: id, state: "accepted" };
     }
-    const message = this.ownQueued(live, id);
+    // the process it went to ended (a crash, a server restart) and nothing reads it any more: it goes again as a
+    // new message, now or into the turn that runs, whether the chat is closed or open again
+    const message = sent !== null ? this.revive(live, sent, sent.text) : this.ownQueued(live, id);
+    const now = message.clientMessageId;
     this.requeueFirst(live, message);
     this.unblock(botId);
     const conn = live.conn;
     if (conn !== null && busy(live) && !live.draining) {
       this.deps.journal.dequeue(live.sessionId);
       const went = await this.send(live, conn, message, "next");
-      return { clientMessageId: id, state: went === id ? "accepted" : "queued" };
+      return { clientMessageId: now, state: went === now ? "accepted" : "queued" };
     }
     const went = await this.drain(botId);
-    return { clientMessageId: id, state: went === id ? "accepted" : "queued" };
+    return { clientMessageId: now, state: went === now ? "accepted" : "queued" };
   }
 
   /**
@@ -124,6 +127,12 @@ export class BotSessionHost {
       const full = withWords(sent.text);
       const conn = live.conn;
       const heard = live.claude.get(id);
+      // the process it went to is gone: the new words wait at the front, and go when the bot is free
+      if (!live.sent.has(id)) {
+        this.requeueFirst(live, this.revive(live, sent, full));
+        if (conn !== null) void this.drain(botId);
+        return { clientMessageId: id };
+      }
       if (conn === null || conn.withdraw === undefined || heard === "started") throw new BotError("not_queued", "this message is not waiting any more");
       live.rewrites.set(id, full);
       const taken = await conn.withdraw(id);
@@ -188,7 +197,12 @@ export class BotSessionHost {
 
   page(botId: string, req: Parameters<BotJournal["page"]>[1]): ChatPage {
     const live = this.liveFor(botId);
-    return { ...this.deps.journal.page(live.sessionId, req), status: this.status(botId), queued: this.deps.journal.queued(live.sessionId) };
+    const page = this.deps.journal.page(live.sessionId, req);
+    const queued = this.deps.journal.queued(live.sessionId);
+    const held = new Set(queued.map((message) => message.clientMessageId));
+    const submissions = page.submissions.map((sent): Submission =>
+      sent.state === "pending" && !held.has(sent.clientMessageId) && !live.sent.has(sent.clientMessageId) ? { ...sent, orphaned: true } : sent);
+    return { ...page, submissions, status: this.status(botId), queued };
   }
 
   /** A setting changed: a stopped bot may start again, and a live session takes the new mode. */
@@ -376,13 +390,18 @@ export class BotSessionHost {
   private async resend(live: Live, id: string, text: string, priority: "later" | "next" = "later"): Promise<void> {
     const sent = this.deps.journal.submissionByUuid(live.sessionId, id);
     if (sent === null || sent.state !== "pending") return;
+    const message = this.revive(live, sent, text);
+    // sent anew, or kept at the front of the queue when it cannot be written
+    if (live.conn === null) this.requeueFirst(live, message); else await this.send(live, live.conn, message, priority);
+  }
+
+  /** Closes a sent message and makes the same message (with `text`) under a new id: Claude never runs an id twice. */
+  private revive(live: Live, sent: Submission, text: string): QueuedMessage {
     const next = randomUUID();
     const at = this.clock.now();
     this.deps.journal.submission(live.sessionId, { ...sent, state: "rejected", resolvedAt: at });
     this.deps.journal.submission(live.sessionId, { ...sent, clientMessageId: next, uuid: next, text, submittedAt: at });
-    const message = { clientMessageId: next, text, from: sent.from, position: 0 };
-    // sent anew, or kept at the front of the queue when it cannot be written
-    if (live.conn === null) this.requeueFirst(live, message); else await this.send(live, live.conn, message, priority);
+    return { clientMessageId: next, text, from: sent.from, position: 0 };
   }
 
   /** The owner's message that went to Claude and that Claude has not taken in yet. */
@@ -414,6 +433,7 @@ export class BotSessionHost {
     // "next" joins the turn that runs: no new turn is awaited
     if (priority === "later") { live.awaiting = true; live.sawRunning = false; }
     this.touch(live);
+    live.sent.add(message.clientMessageId);
     // the bots list shows the bot working from the send on, before Claude's first frame
     this.emitted(live, []);
     try {
@@ -524,6 +544,7 @@ export class BotSessionHost {
     live.awaiting = false;
     live.claude = new Map();
     live.rewrites = new Map();
+    live.sent = new Set();
     for (const heard of live.verdicts.values()) heard("closed");
     clearIdle(live, this.clock);
     for (const prompt of live.prompts.values()) prompt.settle(null);

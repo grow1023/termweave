@@ -17,6 +17,8 @@ mkdirSync(evidence, { recursive: true });
 const cleanup = new OwnedCleanup();
 try {
 const vite = await createServer({ root, configFile: false, esbuild: { jsx: 'automatic' },
+  // esbuild adds react/jsx-dev-runtime after the dependency scan: without this a cold cache re-bundles and reloads mid-test
+  optimizeDeps: { include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'lucide-react'] },
   server: { host: '127.0.0.1', port: 0 }, plugins: [{ name: 'installed-stack-baseline', enforce: 'pre',
     transform(source, id) {
       if (!stackBaseline || !id.endsWith('/src/components/PaneTerminal.css')) return null;

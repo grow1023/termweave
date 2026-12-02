@@ -4,8 +4,9 @@
 import type { JournalRow, QueuedMessage, Submission } from "../../../../shared/bots/chat.ts";
 
 /** sending: the request is out; queued: held until the turn ends; delivering: sent, Claude has not
- *  taken it in yet; undelivered: the process ended before it could tell whether it went. */
-export type QueueEntryState = "sending" | "queued" | "delivering" | "undelivered";
+ *  taken it in yet; orphaned: sent, and the process it went to ended before the chat showed it (Send now
+ *  and Edit send it again); undelivered: the process ended before it could tell whether it went. */
+export type QueueEntryState = "sending" | "queued" | "delivering" | "orphaned" | "undelivered";
 
 export interface QueueEntry { id: string; text: string; state: QueueEntryState }
 
@@ -34,7 +35,7 @@ export function queueEntries({ queued, submissions, sending, rows, now }: QueueI
   const sent = submissions.flatMap((submission): QueueEntry[] => {
     const id = submission.clientMessageId;
     if (submission.from.kind !== "owner" || heldIds.has(id) || inChat(rows, submission.uuid)) return [];
-    if (submission.state === "pending") return [{ id, text: submission.text, state: "delivering" }];
+    if (submission.state === "pending") return [{ id, text: submission.text, state: submission.orphaned ? "orphaned" : "delivering" }];
     if (submission.state === "unknown" && now - (submission.resolvedAt ?? submission.submittedAt) < UNDELIVERED_SHOWN_MS) {
       return [{ id, text: submission.text, state: "undelivered" }];
     }
